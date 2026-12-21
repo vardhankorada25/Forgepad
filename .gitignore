@@ -1,0 +1,17 @@
+__pycache__/
+*.py[cod]
+.forgepad/
+*.sqlite*
+.env*
+build/
+dist/
+
+runtime-wasi/
+*.whl
+*.wasm
+*.zip
+*.log
+*.pem
+*.key
+.venv/
+node_modules/

@@ -1,0 +1,89 @@
+import shutil
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
+from forgepad import Client, Proposal
+from forgepad.provider import Provider
+
+
+def answer(value):
+    return (chr(96)*3 + "python\n" + value + "\n" + chr(96)*3, 10)
+
+
+class SDKTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.gettempdir()) / uuid.uuid4().hex
+        self.tmp.mkdir()
+        self.addCleanup(shutil.rmtree, self.tmp)
+        self.root = self.tmp/"demo"
+        self.root.mkdir()
+        self.path = self.root/"a.py"
+        self.path.write_bytes(b"x=0\n")
+        self.client = self.enterContext(Client(self.root, state=self.tmp/"state"))
+        self.gen = self.enterContext(patch.object(Provider, "generate", return_value=answer("x=1")))
+
+    def test_approval_is_literal_and_single_use(self):
+        p = self.client.propose("a.py", "fix")
+        self.assertIn("+x=1", p.patch)
+        self.assertFalse(self.client.apply(p, approve=lambda p: "no"))
+        with self.assertRaises(ValueError):
+            self.client.apply(p, approve=lambda p: True)
+        self.assertEqual(self.path.read_bytes(), b"x=0\n")
+
+    def test_foreign_and_stale(self):
+        p = self.client.propose("a.py", "fix")
+        with self.assertRaises(ValueError):
+            self.client.apply(Proposal("a.py", p.before, p.after), approve=lambda p: True)
+        self.path.write_bytes(b"unrelated")
+        with self.assertRaises(ValueError):
+            self.client.apply(p, approve=lambda p: True)
+        self.assertEqual(self.path.read_bytes(), b"unrelated")
+
+    def test_repair_in_memory_and_restore(self):
+        self.gen.side_effect = [answer("x=2"), answer("x=1")]
+        def check(text):
+            self.assertEqual(self.path.read_bytes(), b"x=0\n")
+            return None if text == "x=1\n" else "expected one"
+        p = self.client.repair("a.py", "fix", check)
+        self.assertEqual(p.tokens, 20)
+        self.assertTrue(self.client.apply(p, approve=lambda p: True))
+        self.assertEqual(self.path.read_bytes(), b"x=1\n")
+        self.assertIsNone(self.client.repair("a.py", "fix", lambda text: None))
+        self.client.apply(self.client.undo("a.py"), approve=lambda p: True)
+        self.assertEqual(self.path.read_bytes(), b"x=0\n")
+
+    def test_exhaustion(self):
+        with self.assertRaisesRegex(ValueError, "budget"):
+            self.client.repair("a.py", "fix", lambda text: "failure", attempts=1)
+        self.assertEqual(self.path.read_bytes(), b"x=0\n")
+
+    def test_restricted_inputs(self):
+        for path in (".env", "../outside", "C:/outside"):
+            with self.assertRaises(ValueError):
+                self.client.propose(path, "read")
+        with self.assertRaises(ValueError):
+            self.client.ask("token=abcdefgh")
+        self.gen.assert_not_called()
+
+    def test_remote_consent_and_minimal_context(self):
+        base = "https://example.invalid/v1"
+        with self.assertRaises(ValueError):
+            Client(self.root, base=base, state=self.tmp/"state")
+        (self.root/"AGENTS.md").write_text("private")
+        (self.root/"private.py").write_text("private")
+        captured = []
+        with Client(self.root, base=base, state=self.tmp/"state",
+                    approve_remote=lambda *req: captured.append(req)) as c:
+            with self.assertRaises(PermissionError):
+                c.ask("Explain", path="a.py")
+        self.gen.assert_not_called()
+        self.assertNotIn("private", str(captured))
+        self.assertIn("x=0", str(captured))
+
+    def test_close_blocks_requests(self):
+        self.client.close()
+        with self.assertRaises(RuntimeError):
+            self.client.ask("read")
+        self.gen.assert_not_called()

@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "forgepad"
+version = "0.6.0"
+description = "Review-first local coding assistant and Python SDK"
+requires-python = ">=3.11"
+dependencies = []
+license = "MIT"
+readme = "README.md"
+
+[tool.setuptools]
+packages = ["forgepad"]
+
+[tool.setuptools.package-data]
+forgepad = ["py.typed"]

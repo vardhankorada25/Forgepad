@@ -1,0 +1,13 @@
+check(subject(10),true);
+check(subject(-7.25),true);
+check(subject(0),true);
+check(subject(NaN),false);
+check(subject(Infinity),false);
+check(subject(""),false);
+check(subject("  "),false);
+check(subject("2.5"),true);
+check(subject("-1e3"),true);
+check(subject("3px"),false);
+check(subject(null),false);
+check(subject({}),false);
+check(subject(true),false);

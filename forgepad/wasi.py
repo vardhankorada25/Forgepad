@@ -1,0 +1,239 @@
+"""Pinned Windows WASI profile. A fresh capability-limited guest per check."""
+import hashlib
+import io
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+import zipfile
+from .core import clean, safe_name
+
+ARCHIVES = {
+    "rt.whl": "ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49",
+    "py.zip": "5c16423350e8ea3fc91d197ba17a3bff79e3ff17e4378c8e47f8f69be277ae09",
+}
+
+SCRIPTS = {
+    "js": ("qjs.wasm", "2c218412cb8b17e46ee91bea7556ec38f5b9b6bd6312fddd3ceeed14aa71eaaa"),
+    "lua": ("lua.wasm", "02754c9822caf5112e9a2ccaec3dd29076bf37b51d65cb886ae1606389370c84"),
+}
+
+SCRIPTS["ts"] = SCRIPTS["js"]
+SCRIPTS["rb"] = ("ruby.wasm", "32f8762e7b7690d16fda2e464f3ada6a5cef79dee4994df403d7314f5fe53d67")
+TSC_HASH = "dd17428736a07e1db1a138d8a14295ddb2699ba780ee15038acdd2c6da5373a0"
+
+# This fixed harness runs INSIDE wasm. No project content goes in host code.
+SUITE = """
+import sys, unittest, os
+sys.path.extend(['/app', '/app/src'])
+suite = unittest.defaultTestLoader.discover('/app/tests')
+result = unittest.TextTestRunner(verbosity=1).run(suite)
+if result.testsRun <= len(result.skipped):
+    sys.exit(3)
+print('FORGEPAD_TESTS', result.testsRun, len(result.skipped), file=sys.stderr, flush=True)
+sys.exit(0 if result.wasSuccessful() else 1)
+"""
+
+WORKER = r"""
+import sys, platform, sysconfig
+if sysconfig.get_platform() != 'win-amd64':
+    raise RuntimeError('This runtime requires Windows x64')
+if not platform.machine():
+    platform.machine = lambda: 'AMD64'
+sys.path.insert(0,'runtime')
+import wasmtime as w
+cfg = w.Config()
+cfg.cranelift_opt_level = 'none'
+cfg.consume_fuel = True
+engine = w.Engine(cfg)
+module = w.Module.from_file(engine, 'runtime/'+BINARY)
+tail = bytearray()
+def drain(chunk):
+    tail.extend(chunk[-8192:])
+    del tail[:-8192]
+with w.Store(engine) as store:
+    store.set_limits(memory_size=128*1024*1024)
+    store.set_fuel(30000000000)
+    c = w.WasiConfig()
+    if not SCRIPT:
+        c.preopen_dir('runtime/lib','/lib',fs_mutable=False)
+    c.preopen_dir('app','/app',fs_mutable=False)
+    if SCRIPT:
+        c.argv = [SCRIPT,'/app/main.'+SCRIPT]
+        if SCRIPT == "rb":
+            c.argv = ['ruby','--disable-gems','/app/main.rb']
+        c.stdout_custom = drain
+    else:
+        c.argv = ['/python','-P','-B','-S','-c',SUITE]
+        c.env = [('PYTHONHOME','/')]
+    c.stderr_custom = drain
+    store.set_wasi(c)
+    linker = w.Linker(engine)
+    linker.define_wasi()
+    if SCRIPT == "lua":
+        for imp in module.imports:
+            if imp.module == "wasi_unstable":
+                linker.define(store,imp.module,imp.name,linker.get(store,"wasi_snapshot_preview1",imp.name))
+    inst = linker.instantiate(store,module)
+    status = 0
+    try:
+        inst.exports(store)['_start'](store)
+    except w.ExitTrap as e:
+        status = e.code
+    except w.Trap:
+        status = 4
+    sys.stdout.buffer.write(tail)
+    sys.stdout.buffer.flush()
+    sys.exit(status if status in (0,1,3,4) else 5)
+"""
+
+
+def runtime_path():
+    return Path(os.environ.get("FORGEPAD_WASI", Path(__file__).resolve().parents[1]/"runtime-wasi"))
+
+
+def unpack(folder, script=None):
+    archives = ARCHIVES if not script else {"rt.whl":ARCHIVES["rt.whl"], **dict([SCRIPTS[script]])}
+    for name, digest in archives.items():
+        archive = runtime_path()/name
+        if not archive.is_file() or archive.stat().st_size > 25_000_000:
+            raise ValueError("Missing WASI runtime. See WASI.md. No host fallback.")
+        data = archive.read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("WASI runtime integrity check failed")
+        if name.endswith(".wasm"):
+            (folder/name).write_bytes(data)
+            continue
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            if name == "py.zip":
+                z.extract("python.wasm",folder)
+                z.extract("lib/python3.15/os.py",folder)
+                with zipfile.ZipFile(folder/"lib/python315.zip","w") as lib:
+                    for entry in z.namelist():
+                        if entry.startswith("lib/python3.15/") and not entry.endswith("/"):
+                            lib.writestr(entry.removeprefix("lib/python3.15/"),z.read(entry))
+            else:
+                z.extractall(folder)
+
+
+def collect(project):
+    files = {}
+    size = 0
+    for name in project.files():
+        if not name.endswith((".py", ".json", ".txt", ".csv", ".toml")):
+            continue
+        if not safe_name(name) or "\\" in name:
+            raise ValueError("Unsafe snapshot path")
+        value = project.read(name)
+        if value is None or clean(value) != value:
+            raise ValueError("Missing or sensitive file in WASI snapshot")
+        size += len(value.encode())
+        if size > 8_000_000:
+            raise ValueError("WASI snapshot exceeds 8 MB")
+        files[name] = value
+    if not any(n.startswith("tests/") and n.endswith(".py") for n in files):
+        raise ValueError("Expected unittest files under tests/")
+    return files
+
+
+def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None):
+    import re
+    if type(timeout) is not int or not 1 <= timeout <= 600:
+        raise ValueError("Timeout must be 1 to 600 seconds")
+    base = Path(tempfile.gettempdir())/uuid.uuid4().hex
+    base.mkdir(mode=0o777 if os.name == "nt" else 0o700)
+    try:
+        unpack(base/"runtime",script)
+        for name, source in files.items():
+            if not safe_name(name) or "\\" in name:
+                raise ValueError("Unsafe snapshot path")
+            path = base/"app"/name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("xb") as f:
+                f.write(source.encode())
+        env = {k:v for k,v in os.environ.items() if k.upper() in ("SYSTEMROOT","WINDIR")}
+        env.update(TEMP=str(base), TMP=str(base))
+        binary = SCRIPTS[script][0] if script else "python.wasm"
+        config = f"SCRIPT={script!r}\nBINARY={binary!r}\n"
+        cmd = [sys.executable, "-I", "-S", "-B", "-c", config+"SUITE="+repr(SUITE)+"\n"+WORKER]
+        with subprocess.Popen(cmd, cwd=base, env=env, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
+            end = time.monotonic()+timeout
+            try:
+                while True:
+                    if cancelled and cancelled.is_set():
+                        raise InterruptedError("WASI check cancelled")
+                    if time.monotonic() >= end:
+                        raise TimeoutError("WASI worker timed out")
+                    try:
+                        out, errors = p.communicate(timeout=.1)
+                        break
+                    except subprocess.TimeoutExpired:
+                        continue
+            except BaseException:
+                p.kill()
+                p.communicate()
+                raise
+        text = clean(out.decode("utf8", "replace")).strip()
+        if script:
+            if errors or p.returncode not in (0,1,2,4):
+                raise RuntimeError("Script worker failed. "+clean(errors.decode(errors="replace"))[-400:])
+            marker = re.search(r"(?m)^FORGEPAD_CHECKS ([1-9]\d{0,5}) ([01])\Z",text)
+            if p.returncode or not marker:
+                return text[-900:]+" Script failed, trapped or ran no checks"
+            if report:
+                report(int(marker.group(1)),0)
+            if marker.group(2)=="1":
+                return text[:marker.start()].strip()[-900:] or "Checks failed"
+            return None
+        if p.returncode == 4:
+            raise RuntimeError("WASI trapped or exhausted its execution budget")
+        if p.returncode == 3:
+            raise RuntimeError("No active unittest cases ran")
+        marker = re.search(r"(?m)^FORGEPAD_TESTS ([1-9]\d{0,8}) (\d{1,9})\Z", text)
+        if p.returncode not in (0,1) or errors or not marker:
+            detail = clean(errors.decode("utf8", "replace")) or text
+            raise RuntimeError("WASI suite did not complete. " + detail[-400:])
+        total, skipped = map(int,marker.groups())
+        if total <= skipped:
+            raise RuntimeError("No active unittest cases ran")
+        if report:
+            report(total, skipped)
+        if p.returncode:
+            detail = text[:marker.start()].replace("\r","\n").strip()
+            if detail.startswith("WARN: Could not find the platform standard library directory!"):
+                detail = detail.partition("\n")[2]
+            return detail[-1200:] or "Tests failed"
+        return None
+    finally:
+        shutil.rmtree(base)
+
+
+def wasi_validator(project, target, timeout=60, cancelled=None):
+    files = collect(project)
+    if target is not None and (not target.endswith(".py") or target not in files or target.startswith("tests/")):
+        raise ValueError("Select a Python source file outside tests/")
+    def record(total, skipped):
+        active = total - skipped
+        if active < check.minimum:
+            raise RuntimeError("Fewer active tests than the baseline")
+        check.minimum = active if not check.minimum else check.minimum
+        check.summary = f"{active} active, {skipped} skipped"
+
+    def check(source):
+        if cancelled and cancelled.is_set():
+            raise InterruptedError("WASI check cancelled")
+        if source is not None and (clean(source) != source or len(source.encode()) > 100000):
+            raise ValueError("Unsafe or oversized replacement")
+        data = files if target is None else {**files, target:source}
+        issue = run_snapshot(data, timeout, cancelled, record)
+        if files != collect(project):
+            raise ValueError("Project or tests changed during WASI debugging")
+        return issue
+    check.minimum = 0
+    check.summary = ''
+    return check

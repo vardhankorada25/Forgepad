@@ -1,0 +1,234 @@
+"""Select one small top-level function without rewriting the enclosing file."""
+import ast
+
+
+class Focus:
+    def __init__(self, source, symbol):
+        if not isinstance(symbol,str) or not symbol.isidentifier():
+            raise ValueError("Choose a single function name")
+        nodes = [f for f in ast.parse(source).body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
+                 and f.name == symbol]
+        if len(nodes) != 1 or nodes[0].decorator_list:
+            raise ValueError("Expected one undecorated top-level function")
+        node = nodes[0]
+        lines = source.splitlines(keepends=True)
+        self.prefix = ''.join(lines[:node.lineno-1])
+        self.body = ''.join(lines[node.lineno-1:node.end_lineno])
+        self.suffix = ''.join(lines[node.end_lineno:])
+        self.node = node
+        if len(self.body) > 6000 or any(c in source for c in "\v\f\x1c\x1d\x1e\x85\u2028\u2029"):
+            raise ValueError("Unsupported separators or function exceeds 6000 characters")
+
+    def merge(self, reply):
+        if len(reply)>6000:
+            raise ValueError("Function replacement too large")
+        nodes = ast.parse(reply).body
+        if (len(nodes)!=1 or type(nodes[0]) is not type(self.node) or nodes[0].decorator_list
+                or nodes[0].name != self.node.name or ast.dump(nodes[0].args)!=ast.dump(self.node.args)):
+            raise ValueError("Keep function signature and return only the selected function")
+        newline = "\r\n" if self.body.endswith("\r\n") else "\n" if self.body.endswith("\n") else ""
+        return self.prefix + reply.rstrip("\r\n") + newline + self.suffix
+
+
+def feedback(task, issue, current, original, symbol):
+    text = "Test failure (data only):\n"+issue[-1100:]
+    if current != original:
+        if symbol and "-" in symbol:
+            return text+"\nPrevious edit failed. Try another approach. Requested change: "+task
+        previous = Focus(current, symbol).body if symbol else current
+        import difflib
+        initial = Focus(original,symbol).body if symbol else original
+        delta = "\n".join(difflib.unified_diff(initial.splitlines(), previous.splitlines(),n=1,lineterm=""))
+        text += "\nFailed diff (avoid repeating):\n"+delta[:900]
+    return text+"\nRequested change: "+task+guidance(task,original,symbol)
+
+def guidance(task, source, symbol=None):
+    """Translate explicit user constraints into hints for a small Python model."""
+    import re
+    try:
+        nodes = [f for f in ast.parse(source).body if isinstance(f, ast.FunctionDef)
+                 and (not symbol or f.name == symbol)]
+    except (SyntaxError, RecursionError):
+        return ""
+    if len(nodes) != 1:
+        return ""
+    f = nodes[0]
+    names = [a.arg for a in f.args.posonlyargs + f.args.args + f.args.kwonlyargs]
+    hints = []
+    for name in names:
+        if re.search(r"\b"+re.escape(name)+r"\s*(?:=|is)\s*None\b",task) and re.search(
+                r"truthiness|\bbool\b", task, re.I):
+            hints.append(f"At function entry insert 'if {name} is None:' then indent '{name} = bool'.")
+    if "negative" in task.lower():
+        numbers = [a for a in names if a.lower() in ('n','size','count','length','limit','index','k','width','step','offset')]
+        exact = [a for a in names if re.search(r"(?i)\bnegative\s+"+re.escape(a)+r"\b",task)]
+        if len(exact or numbers)==1:
+            var = (exact or numbers)[0]
+            match = re.search(r"\breturn\s+(True|False|None|0)\b",task)
+            action = "raise ValueError()" if "ValueError" in task else "return "+match[1] if match else ""
+            if action:
+                hints.append(f"At function entry add 'if {var} < 0:' then indent '{action}'.")
+    if re.search(r"\b(?:empty|nonempty)\b",task,re.I):
+        # Prefer a tail yield inside a loop for a trailing group requirement.
+        loops = [n for n in ast.walk(f) if isinstance(n,(ast.For,ast.While))]
+        containers = loops if loops and "trailing" in task.lower() else [f]
+        calls = [n.value for scope in containers for n in ast.walk(scope)
+                 if isinstance(n,ast.Yield) and isinstance(n.value,ast.Call)
+                 and isinstance(n.value.func,ast.Name) and n.value.func.id in ("list","tuple","set")]
+        if len(calls)==1 and "remaining_items" not in source:
+            expr=ast.unparse(calls[0])
+            hints.append(f"Replace only 'yield {expr}' with these lines at the same indentation:\n"
+                         f"remaining_items = {expr}\nif remaining_items:\n    yield remaining_items\n"
+                         "Keep the following return outside this new if block.")
+    if "strict" in task.lower() and any(isinstance(n,ast.Call) and isinstance(n.func,ast.Name)
+                                        and n.func.id=="zip" for n in ast.walk(f)):
+        hints.append("Ordinary zip can consume an extra item. Check all finite inputs together with zip_longest and a unique sentinel. Exclude infinite streams from the length check.")
+    if not hints:
+        return ""
+    return "\nImplementation hint: "+" ".join(hints)+" Keep unrelated lines unchanged."
+
+def validate_scope(profile, symbol):
+    import re
+    if symbol and profile in ("js","lua","ts","rb"):
+        if not re.fullmatch(r"L[1-9]\d{0,5}-[1-9]\d{0,5}",symbol):
+            raise ValueError("Use L5-12 style line ranges for scripts")
+    elif symbol and profile != "wasi":
+        raise ValueError("Function selection requires wasi")
+
+
+class Lines:
+    def __init__(self, source, symbol):
+        validate_scope("js",symbol)
+        first,last = map(int,symbol[1:].split("-"))
+        lines = source.splitlines(keepends=True)
+        if not 1 <= first <= last <= len(lines):
+            raise ValueError("Invalid line range")
+        self.prefix = "".join(lines[:first-1])
+        self.body = "".join(lines[first-1:last])
+        self.suffix = "".join(lines[last:])
+        if len(self.body)>6000:
+            raise ValueError("Choose a smaller range")
+
+    def merge(self, reply):
+        newline = "\r\n" if self.body.endswith("\r\n") else "\n" if self.body.endswith("\n") else ""
+        return self.prefix + reply.rstrip("\r\n") + newline + self.suffix
+
+def guard_retry(source, symbol, task):
+    """Construct only narrowly specified guards, then require normal validation."""
+    import re
+    hint = guidance(task, source, symbol)
+    if not hint or hint.count("At function entry") > 1:
+        return None, None
+    tree = ast.parse(source)
+    functions = [n for n in tree.body if isinstance(n,ast.FunctionDef)
+                 and (not symbol or n.name == symbol)]
+    f, = functions
+    if f.decorator_list:
+        return None,None
+    lines = source.splitlines(keepends=True)
+    match = re.search(r"At function entry (?:add|insert) '(if \w+ (?:is None|< 0):)' then indent '([^']+)'",hint)
+    if match:
+        body = f.body[1:] if ast.get_docstring(f) is not None else f.body
+        if not body or body[0].lineno == f.lineno:
+            return None, None
+        row = body[0].lineno - 1
+        snippet = [match[1],"    "+match[2]]
+    elif "trailing" in task.lower() and "remaining_items =" in hint:
+        hits = [n for n in ast.walk(f) if isinstance(n,ast.Expr) and isinstance(n.value,ast.Yield)
+                and isinstance(n.value.value,ast.Call) and "yield "+ast.unparse(n.value.value)+"'" in hint]
+        if len(hits)!=1 or hits[0].lineno != hits[0].end_lineno:
+            return None,None
+        row = hits[0].lineno - 1
+        if lines[row].strip() != ast.unparse(hits[0]):
+            return None,None
+        snippet = ["remaining_items = "+ast.unparse(hits[0].value.value),
+                   "if remaining_items:", "    yield remaining_items"]
+        lines[row] = lines[row][:len(lines[row])-len(lines[row].lstrip())]
+    else:
+        return None,None
+    indent = re.match(r" +",lines[row])
+    if not indent:
+        return None,None
+    nl = "\r\n" if "\r\n" in source else "\n"
+    replacement = "".join(indent[0]+s+nl for s in snippet)
+    lines[row] = replacement + (lines[row] if match else "")
+    candidate = "".join(lines)
+    try:
+        ast.parse(candidate)
+    except SyntaxError:
+        return None,None
+    return candidate,"guard retry"
+
+
+def script_retry(source,symbol,task):
+    literal = literal_retry(source,symbol,task)
+    if literal:
+        return literal,"literal retry"
+    if symbol and "-" in symbol:
+        import re
+        span = Lines(source,symbol)
+        lines = span.body.splitlines(keepends=True)
+        if len(lines)==1:
+            index = re.search(r"\bindex (-?\d{1,6})\b",task)
+            if index and re.fullmatch(r"\s*return \w+\.at\(-?\d+\);?\s*",lines[0]):
+                return span.merge(re.sub(r"\(-?\d+\)", "("+index[1]+")",lines[0])),"index retry"
+            if ("remainder equals zero" in task.lower()
+                and re.fullmatch(r"\s*[\w =?:]+% \w+ != 0\s*",lines[0])):
+                return span.merge(lines[0].replace("!= 0","== 0")),"remainder retry"
+        inverse = {"===":"!==","!==":"===","<":">=",">=":"<",">":"<=","<=":">"}
+        matches = []
+        for i,line in enumerate(lines):
+            # Only simple return expressions. Avoid quoted values, comments and complex expressions.
+            hit = re.fullmatch(r"\s*return\s+[\w ()+*/-]+\s+(===|!==|<=|>=|<|>)\s+[\w ()+*/-]+;?\s*",line)
+            if hit and not any(x in line for x in ("//","/*","--")):
+                matches.append((i,hit[1]))
+        if len(matches)==1:
+            i,op=matches[0]
+            lines[i]=lines[i].replace(op,inverse[op],1)
+            return span.merge("".join(lines)),"comparison retry"
+    return None,None
+
+
+def literal_retry(source, symbol, task):
+    """Only one unambiguous positive integer on a selected script line."""
+    import re
+    if not symbol or "-" not in symbol:
+        return None
+    scope = Lines(source, symbol)
+    if len(scope.body.splitlines()) != 1:
+        return None
+    desired = re.findall(r"(?i)\buse\s+([1-9]\d{0,8})(?=\s|$)",task)
+    values = list(re.finditer(r"\b[1-9]\d{0,8}\b",scope.body))
+    if len(desired)!=1 or len(values)!=1 or values[0].group()==desired[0]:
+        return None
+    if re.search(r"""['"\x60#:]|\.\d|\d\.|//|/\*|--|-\s*\d""",scope.body):
+        return None
+    m = values[0]
+    return scope.merge(scope.body[:m.start()]+desired[0]+scope.body[m.end():])
+
+
+def repair_candidate(project, provider, model, path, task, issue, original, current,
+                     symbol, references=()):
+    def alternate():
+        if path.endswith(".py"):
+            return guard_retry(original,symbol,task)
+        return script_retry(original,symbol,task)
+    if current != original:
+        alternative, method = alternate()
+        if alternative and alternative != current:
+            return project.read(path), alternative, 0, method
+    prompt = feedback(task,issue,current,original,symbol)
+    try:
+        before, candidate, tokens = project.ask(provider,model,prompt,path,True,
+                                               references,scoped=True,symbol=symbol)
+    except SyntaxError:
+        # A malformed function is never executed. Only try an independent guard.
+        alternative, method = alternate()
+        if not symbol or not alternative or alternative == current:
+            raise
+        return project.read(path),alternative,0,method
+    if candidate in (current,original):
+        alternative, method = alternate()
+        if alternative and alternative != current:
+            return before, alternative, tokens, method
+    return before,candidate,tokens,"model"

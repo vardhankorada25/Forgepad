@@ -1,0 +1,101 @@
+# Forgepad Python SDK 0.6
+
+Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
+
+~~~powershell
+python -m pip install --no-index --no-deps .\forgepad-0.6.0-py3-none-any.whl
+~~~
+
+## Preview a fix
+Save this as a script beside the forgepad package. Supply a trusted folder containing an existing calc.py. Adjust the task and path to suit your project.
+
+~~~python
+from forgepad import Client
+
+def review(change):
+    print(change.path, change.patch, sep="\n")
+    return input("Save these changes? Type yes ").strip() == "yes"
+
+with Client(r"C:\code\demo") as client:
+    print(client.ask("Explain this function", path="calc.py"))
+    change = client.propose("calc.py", "Handle an empty list explicitly")
+    if client.apply(change, approve=review):
+        print("Saved")
+        # To review a rollback later, use the same project and state folder.
+        # client.apply(client.undo("calc.py"), approve=review)
+~~~
+
+## Sandbox debug, review and streaming
+Run this from the extracted source folder. The example prints a diff and leaves source untouched. Use the review function above for an approved save.
+
+~~~python
+from forgepad import Client
+with Client("examples/calculator") as client:
+    print(client.search("multiply"))
+    change = client.debug("calculator.py", "Fix add to return a + b and multiply to return a * b")
+    if change:
+        print(change.patch)
+        html = client.preview(change)
+        # Optional separate model. Its comments are advisory.
+        # with Client("examples/calculator", model="qwen2.5-coder:0.5b") as other:
+        #     print(client.review(change, reviewer=other))
+        # client.apply(change, approve=review)
+    print(client.usage)
+~~~
+
+Client.debug uses the cases profile by default. See RELEASE-0.3.md for the case format. The experimental docker profile requires approve_container(root, maximum_checks) to return True. Placing test feedback in a remote prompt requires separate remote consent. The optional on_check callback receives a diagnostic or None on success. No generated text is executed on the host.
+
+- client.plan(task) returns a tuple of one to five validated strings. Malformed JSON or a wrong shape raises ValueError. Plans never run as commands.
+- client.stream(task, on_text) sends chunks to a trusted callback and returns the final text with native Ollama. Avoid logging sensitive data. Partial chunks can defeat pattern filters.
+- client.review(change) requests another inference on the diff. A separate reviewer client can use a different model. No automatic approvals.
+- client.preview(change) returns escaped HTML for a read-only report. Treat saved reports as sensitive.
+- client.search(query) returns ranked local names and symbols. It updates the local index. This is an explicit repository scan.
+- client.usage reports provider input and output token counts when supplied. Counts do not enforce a spend cap.
+
+## Custom static validators in memory
+This lower-level API runs your own Python callback in the host process. Use Client.debug for sandboxed automatic debugging.
+
+For a file intended to contain only a double function, compare the syntax tree against the expected implementation. The validator sees the original first. It returns None on success and a short diagnostic on failure. Only supply trusted validator code. Never pass generated source to eval, exec, import or a shell.
+
+~~~python
+import ast
+
+def validate(source):
+    try:
+        expected = ast.parse("def double(x): return x * 2")
+        if ast.dump(ast.parse(source)) == ast.dump(expected):
+            return None
+    except SyntaxError:
+        pass
+    return "Expected only def double(x): return x * 2"
+
+with Client(r"C:\code\demo") as client:
+    change = client.repair("calc.py", "Correct double", validate, attempts=2)
+    if change is not None:
+        client.apply(change, approve=review)
+~~~
+
+An already passing file returns None. A rejected or exhausted repair leaves source alone. Attempts range from 1 to 5. Invalid responses, stale files and validation failures raise exceptions. The caller should surface errors and allow a fresh review. Only the latest proposal from the same open client can be applied once. Inspect before and after for exact line endings. Undo can propose deleting a newly created file. Retain independent backups.
+
+## Privacy and remote access
+Only the selected path, file, task, system instructions and any repair feedback or previous suggestion are used in SDK prompts. No automatic project map, notes or chat. Local Ollama uses loopback. Trust the server to stay local. The SDK creates a plaintext SQLite store under FORGEPAD_HOME or ~/.forgepad for snapshots and save events. Pass state= to choose a private directory outside the project. SDK prompts and answers are not added to chat history. Do not send sensitive data. Filters are incomplete.
+
+The exact base https://api.anthropic.com/v1 selects the Anthropic Messages text adapter. Other external bases use the Chat Completions format. For compatible endpoints pass base including /v1 and model explicitly. External requests require HTTPS, FORGEPAD_KEY and a callback for every request. This example demonstrates the consent function for a public test project. Avoid logging the prompt. Keys belong in the process environment. A request limit does not cap cost.
+
+~~~python
+def confirm_remote(url, model, messages):
+    print(url, model, *messages, sep="\n")
+    return input("Send this content and accept potential charges? Type yes ") == "yes"
+
+# with Client(folder, base=endpoint, model=model_id,
+#             approve_remote=confirm_remote, max_requests=1) as client:
+#     print(client.ask("Explain a Python list"))
+~~~
+
+The default external budget is one request per client, maximum ten, with no retries or fallback. A positive remote approval permits transmission only. File writes require separate approval. This interface trusts the calling program and callbacks. It cannot restrict malicious Python, enforce offline behavior on other processes or certify generated code. Use one client on one thread at a time. Use the CLI for approved host commands in trusted repositories only.
+
+## 0.4 WASI
+See [WASI.md](WASI.md) for Client.debug with profile="wasi", approve_wasi, optional symbol, runtime setup and the tested trust boundary. Use the runtime directory created by python fetch_runtimes.py when importing the wheel.
+
+
+See [script profiles](SCRIPTS.md) and [test results](RESULTS.md).

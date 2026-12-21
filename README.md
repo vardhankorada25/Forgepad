@@ -1,2 +1,47 @@
 # Forgepad
-Local-first coding assistant and Python SDK with reviewable patches, Ollama support and sandboxed debugging for Python, JavaScript, TypeScript, Ruby and Lua.
+**0.6 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
+
+Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
+
+## Quick start
+
+Use Python 3.11+ with Tk and a running Ollama server. The default model is qwen2.5-coder:1.5b. See [setup](SETUP.md) for model installation and API options.
+
+~~~powershell
+python -m forgepad models
+python -m forgepad gui
+~~~
+
+For WebAssembly on Windows x64, run the optional download once from the source directory. It verifies hashes and writes only under runtime-wasi. GitHub source excludes model weights and runtime binaries.
+
+~~~powershell
+python fetch_runtimes.py
+python -m forgepad --root examples/last script-test array-last.ts
+python -m forgepad --root examples/multiple script-test multiple.rb
+~~~
+
+Python supports pure unittest projects. JavaScript, TypeScript, Ruby and Lua support single source modules with a matching test script. TypeScript runs without static type checking. Guest checks need no provider. Repairs need a model.
+
+A local-first coding assistant for small projects. MIT licensed, single-user, early preview. No subscription, OpenAI account or pip packages required. Model weights have separate licenses.
+
+**On this PC** start Ollama, double-click Start.cmd and choose Open folder. Pick a small text file and type a task. Ask explains the selected file. Propose edit opens a diff that you can apply or reject. Ctrl+Enter asks, Ctrl+S reviews manual edits. Detach clears the file context. Undo previews the latest snapshot. Use the CLI for new files, multiple files, approved tests and third-party APIs.
+
+**Try sandbox.cmd** runs an automatic local repair on a disposable calculator example. To review a fix yourself, open examples/calculator, select calculator.py, ask to fix both functions and click **Sandbox debug**. The built-in cases interpreter supports small integer functions. For multi-file Python unittest projects, select wasi or open Try WASI.cmd. The optional offline runtime supports Windows x64. See WASI.md for the example, SDK and limits. Docker remains experimental.
+
+## From this directory in PowerShell
+~~~powershell
+python -m forgepad models
+python -m forgepad --root C:\code\demo gui
+python -m forgepad --root C:\code\demo map
+python -m forgepad --root examples/calculator debug calculator.py "Fix add and multiply"
+python -m forgepad --root C:\code\demo ask "Explain the entry point" --file app.py
+python -m forgepad --root C:\code\demo edit mathlib.py "Implement square(x)"
+python -m forgepad --root C:\code\demo batch "Rename LIMIT to MAX_ITEMS" config.py app.py
+python -m forgepad --root C:\code\demo undo mathlib.py
+python -m forgepad --root C:\code\demo history
+~~~
+Use --ref other.py after an ask or edit task for extra context. Use --attempts 1 before --test to disable repair retries. Each batch file is approved separately and earlier saves remain if interrupted. Type yes only after inspection. Ctrl+C interrupts the CLI. Debugging tests proposals before approval.
+
+**Trust boundary** Only open trusted projects. The separate manual check command runs on the host with your permissions and network access. Never run generated commands without reading them. History and file snapshots live in plaintext outside the project. Avoid secrets. Always keep independent backups.
+
+[Contributing](CONTRIBUTING.md) · [License](LICENSE)

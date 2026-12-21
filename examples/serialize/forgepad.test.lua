@@ -1,0 +1,8 @@
+check(subject.encode(true),"true")
+check(subject.encode(nil),"null")
+check(subject.encode("a\nb"),'"a\\nb"')
+check(subject.encode({1,2,3}),"[1,2,3]")
+check(subject.decode('{"name":"forge"}').name,"forge")
+check(subject.decode('[1,2,3]')[2],2)
+check(subject.decode('false'),false)
+check(subject.decode('1e3'),1000)

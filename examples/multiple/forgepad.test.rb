@@ -1,0 +1,6 @@
+check(0.multiple_of?(0),true)
+check(1.multiple_of?(0),false)
+check(6.multiple_of?(5),false)
+check(10.multiple_of?(2),true)
+check((-9).multiple_of?(3),true)
+check(7.multiple_of?(-3),false)
