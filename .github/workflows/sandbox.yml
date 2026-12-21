@@ -31,10 +31,21 @@ jobs:
           fi
           python -m pip install --no-deps .
           python -I -c "from forgepad import Client, __version__; print(__version__)"
+      - name: Test disposable Windows vault entry with simulated HTTP
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install --target .ci-keyring keyring==25.6.0
+          if ($LASTEXITCODE) { throw "Keyring setup failed" }
+          $env:PYTHONPATH = (Resolve-Path .ci-keyring).Path
+          $env:FORGEPAD_CI_VAULT = '1'
+          python -m unittest discover -s tests -p test_routes.py -v
       - run: python fetch_runtimes.py
       - run: python -m unittest discover -s tests
         env:
           FORGEPAD_LIVE_WASI: '1'
+      - name: Check historical release pairs inside WASI
+        if: runner.os == 'Linux'
+        run: python historical_check.py --controls-only
   integrations:
     runs-on: ubuntu-latest
     timeout-minutes: 10

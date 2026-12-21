@@ -3,6 +3,12 @@
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
+## What happens during review
+
+The CLI and Python SDK check the inputs again after you approve a debug proposal. If a test or another file in the checked snapshot changed, start a new debug run. The original source remains in place. Approval is still required for each write.
+
+To reproduce the historical regression controls with the [Python WASI runtime](WASI.md), run `python historical_check.py --controls-only`. Omit the flag to try local repairs with Qwen2.5-Coder 1.5B. The script downloads eight pinned wheels and extracts selected functions without installing packages. See [measured results and limitations](RESULTS.md).
+
 ## Repair a single arithmetic operator
 
 For Python, select an undecorated top-level function with a single arithmetic expression. In a trusted checkout containing a unittest suite, adapt the file and function name to your code.

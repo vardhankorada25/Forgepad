@@ -100,9 +100,13 @@ def script_validator(project, path, profile, timeout=60, cancelled=None):
 
     def check(source):
         result = run_snapshot(bundle(profile,source,tests),timeout,cancelled,record,script=profile)
+        verify()
+        return result
+
+    def verify():
         if old != project.read(path) or tests != project.read(test):
             raise ValueError("Script or tests changed during debugging")
-        return result
+    check.verify = verify
     check.minimum = 0
     check.summary = ""
     return check

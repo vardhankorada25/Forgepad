@@ -1,5 +1,23 @@
 # Forgepad 0.10 preview
 
+## Historical release checks
+
+Each pair uses a selected top-level function extracted from two pinned wheels. The harness removes docstrings and normalizes source with the Python AST. Small shims supply Click argument metadata and Werkzeug query iteration. Inputs cover only the selected behavior. Each older function must fail both groups of custom assertions, and the newer function must pass both. The repair prompt receives the symbol, task and visible failure. The separate test group is only used to score a passing proposal. Neither the newer function nor the separate test group goes into the model context. No fixture files may change during repair.
+
+| Package | Older | Newer | Behavior |
+| --- | --- | --- | --- |
+| Click | 8.1.0 | 8.1.8 | Missing arguments in shell completion |
+| Jinja2 | 3.1.0 | 3.1.6 | Overflow in integer conversion |
+| Werkzeug | 2.3.0 | 2.3.8 | Literal plus signs in URL queries |
+| Humanize | 4.9.0 | 4.12.3 | Low precision in metric formatting |
+
+Run `python historical_check.py --controls-only` to check the releases and `python historical_check.py` for the two-attempt local development benchmark. Supply `--cache DIR` with the eight wheels named package-version.whl for offline replay. Wheel hashes are checked before extraction. These are historical function-level regressions selected by the developer. They do not measure full-project debugging accuracy.
+
+## Repeated local inference
+
+Three disposable addition repair, persistence and undo runs per model passed with keep_alive set to zero. Qwen2.5-Coder 1.5B took 7.28, 7.47 and 8.10 seconds, with median 7.47. The 0.5B model took 4.89, 3.22 and 3.23 seconds, with median 3.23. Use `python independence.py --repeat 3` and optionally `--model qwen2.5-coder:0.5b`. The operating system and its disk cache stayed running throughout.
+
+
 ## Local repair checks
 
 We changed one arithmetic operator per module, identified the target function or line and described the intended behavior. Each run allowed two proposals. A success had to pass sandbox checks, restore the exact source and leave the working file unchanged. The new selector limits Python edits to an unambiguous operator. On a failed first attempt a single clear task hint can select a different operator. We count these retries separately from model choices.

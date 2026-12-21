@@ -116,8 +116,20 @@ def docker_validator(project, target, timeout=60, cancelled=None):
     docker = shutil.which("docker")
     if not docker or not Path(docker).is_absolute():
         raise ValueError("Docker unavailable. No fallback to host execution.")
+    import hashlib
+    def fingerprint():
+        return hashlib.sha256(snapshot(project)).digest()
+    initial = fingerprint()
+    def verify():
+        if fingerprint() != initial:
+            raise ValueError("Docker snapshot changed during debugging")
     def check(source):
-        return execute(docker, snapshot(project, target, source), timeout, cancelled)
+        payload = snapshot(project, target, source)
+        verify()
+        result = execute(docker, payload, timeout, cancelled)
+        verify()
+        return result
+    check.verify = verify
     return check
 
 

@@ -228,7 +228,13 @@ class Project:
             if old and "\r\n" in old:
                 answer = answer.replace("\r\n", "\n").replace("\n", "\r\n")
             if focus:
-                answer = focus.merge(answer)
+                try:
+                    answer = focus.merge(answer)
+                except ValueError as exc:
+                    from .focus import RejectedFunction
+                    if isinstance(focus, Focus):
+                        raise RejectedFunction(str(exc), tokens) from exc
+                    raise
         if not scoped:
             self.log("user", task, model)
             self.log("proposal" if edit else "assistant", answer, model, tokens)

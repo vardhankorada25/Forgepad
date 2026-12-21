@@ -269,9 +269,13 @@ def wasi_validator(project, target, timeout=60, cancelled=None):
             raise ValueError("Unsafe or oversized replacement")
         data = files if target is None else {**files, target:source}
         issue = run_snapshot(data, timeout, cancelled, record)
+        verify()
+        return issue
+
+    def verify():
         if files != collect(project):
             raise ValueError("Project or tests changed during WASI debugging")
-        return issue
+    check.verify = verify
     check.minimum = 0
     check.summary = ''
     return check

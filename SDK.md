@@ -140,3 +140,11 @@ For native Ollama, Client.debug can offer the model a menu of relational operato
 Client.performance returns the latest available native load, evaluation and total durations in nanoseconds plus token counts. Client.rate_limits copies rate-limit headers from the latest successful response. Client.estimate_usd(input_price, output_price) uses caller-supplied USD prices per million reported tokens across the client session. Missing breakdowns can reduce the estimate. It returns None without reported usage. Provider pricing, caching, other charges and actual account balances are outside this calculation.
 
 Provider rate metadata includes Retry-After and rate-limit headers on HTTP 429 responses when present. The regression test simulates throttling. It does not measure live quota or charges.
+
+## Review and accounting
+
+For a proposal from Client.debug, apply checks the sandbox inputs after the approval callback returns. A changed input invalidates the proposal. Request a fresh repair. The cases profile checks the source and JSON, script profiles check the source and test script, and Python WASI and Docker check the filtered project snapshot. Files can still change between the comparison and the write. Custom Client.repair validators remain responsible for their own external dependencies.
+
+For a selected Python function, one unchanged or incompatible local reply can trigger a revised prompt within the attempt budget. Rejected replies spend an attempt and receive no sandbox execution. The SDK counts their tokens on a subsequent successful retry. Remote routes do not use this retry.
+
+Cost estimates use user-supplied rates. Missing input or output counts, inconsistent totals or separate cache charges suppress the estimate for that client. Negative and non-integer counts raise ValueError. Estimates cannot verify an invoice.

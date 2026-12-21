@@ -118,7 +118,13 @@ def validator(project, path, profile, timeout=60, cancelled=None):
     if not path.endswith(".py") or not project.read(path):
         raise ValueError("Select an existing Python file")
     if profile == "cases":
-        return case_validator(project.read(CASES), project.read(path))
+        raw, original = project.read(CASES), project.read(path)
+        check = case_validator(raw, original)
+        def verify():
+            if raw != project.read(CASES) or original != project.read(path):
+                raise ValueError("Source or cases changed during debugging")
+        check.verify = verify
+        return check
     if profile == "wasi":
         from .wasi import wasi_validator
         return wasi_validator(project, path, timeout, cancelled)

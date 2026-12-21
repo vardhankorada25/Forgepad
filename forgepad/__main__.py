@@ -74,19 +74,34 @@ def repair(project, provider, args):
         original = current = project.read(name)
         if (not symbol and len(original) > 6000) or clean(original) != original:
             raise ValueError("Select a small non-sensitive file")
+        retry = False
         while True:
-            issue = validate(current)
-            print(profile, issue or "passed", validate.summary if profile in ("js","lua","ts","rb","wasi") else "")
-            project.log("check", "exit 1 " + issue if issue else "exit 0 passed")
+            if not retry:
+                issue = validate(current)
+                print(profile, issue or "passed", validate.summary if profile in ("js","lua","ts","rb","wasi") else "")
+                project.log("check", "exit 1 " + issue if issue else "exit 0 passed")
             if not issue:
                 old, new = original, current
                 break
             if not job["remaining"]:
                 print("Budget exhausted. No source saved.")
                 return 1
-            from .focus import repair_candidate
-            before,candidate,tokens,method = repair_candidate(
-                project,provider,args.model,name,job["task"],issue,original,current,symbol,job["refs"],tried)
+            from .focus import repair_candidate, RejectedFunction
+            if project.read(name) != original:
+                raise ValueError("Source changed during debugging")
+            try:
+                before,candidate,tokens,method = repair_candidate(
+                    project,provider,args.model,name,job["task"],issue,original,current,symbol,job["refs"],tried,retry=retry)
+            except RejectedFunction as exc:
+                job["remaining"] -= 1
+                checkpoint()
+                project.log("proposal", "Rejected function", args.model, exc.tokens)
+                if not provider.native or not job["remaining"] or retry:
+                    raise
+                print("Rejected function. Retrying within the original budget.")
+                retry = True
+                continue
+            retry = False
             tried.append(candidate)
             print("Testing",method)
             if before != original:
@@ -106,6 +121,8 @@ def repair(project, provider, args):
         print(diff(name, old, new))
         if not confirm("Apply this change?"):
             return 1
+        if job["testing"]:
+            validate.verify()
         project.save(name, old, new)
     checkpoint(True)
     return 0

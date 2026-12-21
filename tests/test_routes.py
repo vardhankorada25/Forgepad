@@ -45,6 +45,50 @@ class Routes(unittest.TestCase):
                 self.assertRaises(ValueError):
             p.generate("demo",self.messages)
 
+    def test_partial_and_invalid_usage(self):
+        p = Provider("https://example.invalid/v1", remote=True)
+        response = dict(choices=[dict(finish_reason="stop", message=dict(content="ok"))],
+                        usage=dict(prompt_tokens=8, completion_tokens=2))
+        with patch.object(p, "request", return_value=response):
+            self.assertEqual(p.generate("model", self.messages), ("ok", 10))
+            self.assertIsNotNone(p.estimate_usd(1, 4))
+            response["usage"] = dict(total_tokens=5)
+            self.assertEqual(p.generate("model", self.messages), ("ok", 5))
+            self.assertIsNone(p.estimate_usd(1, 4))
+            for value in (-1, True, 1.5, "100", 10**20):
+                response["usage"] = dict(prompt_tokens=value)
+                with self.assertRaisesRegex(ValueError, "token usage"):
+                    p.generate("model", self.messages)
+            self.assertEqual(p.usage, [8, 2])
+
+    def test_compatible_tool_response_rejected(self):
+        p = Provider("https://example.invalid/v1", remote=True)
+        response = dict(choices=[dict(finish_reason="stop", message=dict(content="ok", tool_calls=[{}]))])
+        with patch.object(p, "request", return_value=response), self.assertRaises(ValueError):
+            p.generate("model", self.messages)
+
+    @unittest.skipUnless(os.environ.get("GITHUB_ACTIONS") == "true" and
+                         os.environ.get("FORGEPAD_CI_VAULT") == "1", "hosted Windows fixture only")
+    def test_hosted_windows_vault(self):
+        import keyring
+        import uuid
+        from keyring.backends.Windows import WinVaultKeyring
+        self.assertIsInstance(keyring.get_keyring(), WinVaultKeyring)
+        provider = Provider("https://" + uuid.uuid4().hex + ".invalid/v1", remote=True)
+        provider.vault = True
+        value = uuid.uuid4().hex
+        response = io.BytesIO(b'{"data":[]}')
+        response.headers = {}
+        keyring.set_password("Forgepad", provider.base, value)
+        try:
+            with patch.object(provider.http, "open", return_value=response) as transport:
+                self.assertEqual(provider.models(), [])
+                request = transport.call_args.args[0]
+                self.assertEqual(request.get_header("Authorization"), "Bearer " + value)
+        finally:
+            keyring.delete_password("Forgepad", provider.base)
+        self.assertIsNone(keyring.get_password("Forgepad", provider.base))
+
     def test_filter(self):
         for label in ("x-api-key: ", "Authorization: Bearer ", "FORGEPAD_KEY="):
             self.assertNotIn("demovalue", clean(label + "demovalue123456789"))

@@ -42,6 +42,7 @@ class Client:
         self.model = model
         self._project = Project(root, state)
         self._pending = None
+        self._verify = None
         self._closed = False
 
     def __enter__(self):
@@ -53,6 +54,7 @@ class Client:
 
     def close(self):
         self._pending = None
+        self._verify = None
         self._closed = True
         self._project.db.close()
 
@@ -161,6 +163,7 @@ class Client:
         from .sandbox import validator
         self._check()
         self._pending = None
+        self._verify = None
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("Attempts must be 1 to 5")
         from .focus import validate_scope
@@ -179,10 +182,14 @@ class Client:
             if on_check:
                 on_check(issue)
             return issue
-        return self.repair(path, task, validate, attempts=attempts, symbol=symbol)
+        proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol)
+        if proposal is not None:
+            self._verify = check.verify
+        return proposal
 
     def propose(self, path: str, task: str) -> Proposal:
         self._pending = None
+        self._verify = None
         old, new, tokens = self._request(task, path, True)
         if len(new.encode()) > 100000:
             raise ValueError("Replacement too large")
@@ -194,6 +201,7 @@ class Client:
         """A trusted static validator returns None on success or a diagnostic."""
         self._check()
         self._pending = None
+        self._verify = None
         if type(attempts) is not int or not 1 <= attempts <= 5:
             raise ValueError("Attempts must be 1 to 5")
         original = self._project.read(path)
@@ -203,8 +211,10 @@ class Client:
         self.repair_method = None
         total = 0
         tried = []
+        retry = False
         for step in range(attempts + 1):
-            issue = validate(current)
+            if not retry:
+                issue = validate(current)
             if issue is None:
                 if not step:
                     return None
@@ -214,11 +224,21 @@ class Client:
                 raise ValueError("Invalid or sensitive diagnostic")
             if step == attempts:
                 break
-            from .focus import repair_candidate
+            from .focus import repair_candidate, RejectedFunction
             if not task.strip() or clean(task) != task:
                 raise ValueError("Provide a task without secrets or control characters")
-            before,candidate,tokens,self.repair_method = repair_candidate(
-                self._project,self._route,self.model,path,task,issue,original,current,symbol,tried=tried)
+            if self._project.read(path) != original:
+                raise ValueError("Source changed during debugging")
+            try:
+                before,candidate,tokens,self.repair_method = repair_candidate(
+                    self._project,self._route,self.model,path,task,issue,original,current,symbol,tried=tried,retry=retry)
+            except RejectedFunction as exc:
+                if not self._route.native or step + 1 >= attempts or retry:
+                    raise
+                total += exc.tokens
+                retry = True
+                continue
+            retry = False
             tried.append(candidate)
             if before != original:
                 raise ValueError("File changed during repair")
@@ -231,6 +251,7 @@ class Client:
     def undo(self, path: str) -> Proposal:
         self._check()
         self._pending = None
+        self._verify = None
         self._project.path(path)
         before, after = self._project.undo_pair(path)
         if any(text is not None and clean(text) != text for text in (before, after)):
@@ -242,9 +263,13 @@ class Client:
         self._check()
         if not isinstance(proposal, Proposal) or proposal is not self._pending:
             raise ValueError("Expected the current proposal from this client")
+        verify = self._verify
         self._pending = None
+        self._verify = None
         if proposal.before == proposal.after or approve(proposal) is not True:
             return False
         self._check()
+        if verify is not None:
+            verify()
         self._project.save(proposal.path, proposal.before, proposal.after)
         return True

@@ -24,6 +24,43 @@ class SDKTests(unittest.TestCase):
         self.client = self.enterContext(Client(self.root, state=self.tmp/"state"))
         self.gen = self.enterContext(patch.object(Provider, "generate", return_value=answer("x=1")))
 
+    def test_function_retry_counts_tokens_and_checks(self):
+        from unittest.mock import Mock
+        self.path.write_bytes(b"def inc(x): return x\n")
+        for first in ("def inc(y): return y+1", "def inc(x): return x"):
+            self.gen.reset_mock()
+            self.gen.side_effect = [answer(first), answer("def inc(x): return x+1")]
+            validate = Mock(side_effect=["Expected 2", None])
+            result = self.client.repair("a.py", "Increment x", validate, symbol="inc")
+            self.assertEqual(result.tokens, 20)
+            self.assertEqual(self.gen.call_count, 2)
+            self.assertEqual(validate.call_count, 2)
+            self.assertIn("previous reply", self.gen.call_args.args[1][-1]["content"])
+            self.assertEqual(self.path.read_bytes(), b"def inc(x): return x\n")
+
+    def test_rejected_function_cannot_extend_budget(self):
+        self.path.write_text("def inc(x): return x")
+        self.gen.return_value = answer("def other(x): return x")
+        with self.assertRaises(ValueError):
+            self.client.repair("a.py", "Increment x", lambda _: "error", attempts=1, symbol="inc")
+        self.gen.assert_called_once()
+
+    def test_changed_cases_block_approved_save(self):
+        cases = self.root/"forgepad.cases.json"
+        cases.write_text('[["inc",[1],2]]')
+        original = b"def inc(x): return x"
+        self.path.write_bytes(original)
+        self.gen.return_value = answer("def inc(x): return x+1")
+        proposal = self.client.debug("a.py", "Increment x")
+        def approve(_):
+            cases.write_text('[["inc",[1],3]]')
+            return True
+        with self.assertRaisesRegex(ValueError, "cases changed"):
+            self.client.apply(proposal, approve=approve)
+        self.assertEqual(self.path.read_bytes(), original)
+        with self.assertRaises(ValueError):
+            self.client.apply(proposal, approve=lambda _: True)
+
     def test_locate_returns_spelling_without_model(self):
         self.path.write_text("def iterTreeEntries(): pass")
         (self.root/"test_example.py").write_text("def test_iter_tree_entries(): pass")

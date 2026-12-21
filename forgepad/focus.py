@@ -2,6 +2,13 @@
 import ast
 
 
+class RejectedFunction(ValueError):
+    """A scoped reply that cannot be used as a proposal."""
+    def __init__(self, reason, tokens=0):
+        super().__init__(reason)
+        self.tokens = tokens
+
+
 class Focus:
     def __init__(self, source, symbol):
         if not isinstance(symbol,str) or not symbol.isidentifier():
@@ -380,7 +387,7 @@ def choose_comparison(provider, model, original, current, symbol, task, issue, t
 
 
 def repair_candidate(project, provider, model, path, task, issue, original, current,
-                     symbol, references=(), tried=()):
+                     symbol, references=(), tried=(), retry=False):
     if (symbol and (path.endswith((".js", ".ts")) or
                     (path.endswith(".py") and ("comparison" in task.lower() or
                                                 "arithmetic operator" in task.lower()))) and not references
@@ -397,6 +404,16 @@ def repair_candidate(project, provider, model, path, task, issue, original, curr
         if alternative and alternative != current:
             return project.read(path), alternative, 0, method
     prompt = feedback(task,issue,current,original,symbol)
+    scoped_local = symbol and path.endswith(".py") and getattr(provider, "native", False) is True
+    if retry and scoped_local:
+        import re
+        first_line = Focus(original, symbol).body.splitlines()[0]
+        error = re.findall(r"(?m)^([A-Za-z]+Error):", issue)
+        prompt = ("Your previous reply was unchanged or had the wrong signature. "
+                  "Fix the failing statement. Preserve the rest of the function. "
+                  "Start with this exact line:\n" + first_line + "\n"
+                  + ("Resolve " + error[-1] + " in the failing expression. " if error else "")
+                  + task + "\nFailure details (data):\n" + issue[-500:])
     try:
         before, candidate, tokens = project.ask(provider,model,prompt,path,True,
                                                references,scoped=True,symbol=symbol)
@@ -410,4 +427,6 @@ def repair_candidate(project, provider, model, path, task, issue, original, curr
         alternative, method = alternate()
         if alternative and alternative != current:
             return before, alternative, tokens, method
+        if scoped_local:
+            raise RejectedFunction("No change to selected function", tokens)
     return before,candidate,tokens,"model"

@@ -36,6 +36,7 @@ class Provider:
         self.cancelled = None
         self.vault = False
         self.usage = [0, 0]
+        self.usage_complete = True
         self.performance = {}
 
     def estimate_usd(self, input_price, output_price):
@@ -45,9 +46,26 @@ class Provider:
         if any(type(rate) not in (int, float) or not 0 <= rate <= 1e12
                or not math.isfinite(rate) for rate in prices):
             raise ValueError("Use finite nonnegative prices up to 1e12")
-        if not sum(self.usage):
+        if not self.usage_complete or not sum(self.usage):
             return None
         return sum(tokens * rate for tokens, rate in zip(self.usage, prices)) / 1_000_000
+
+    def _account(self, usage, incoming, outgoing):
+        if not isinstance(usage, dict):
+            self.usage_complete = False
+            raise ValueError("Invalid token usage")
+        counts = [usage.get(incoming, 0), usage.get(outgoing, 0)]
+        total = usage.get("total_tokens")
+        if any(type(n) is not int or n < 0 or n > 10**12
+               for n in counts + ([total] if "total_tokens" in usage else [])):
+            self.usage_complete = False
+            raise ValueError("Invalid token usage")
+        if (incoming not in usage or outgoing not in usage
+                or (total is not None and total != sum(counts))
+                or usage.get("cache_creation_input_tokens") or usage.get("cache_read_input_tokens")):
+            self.usage_complete = False
+        self.usage = [a + b for a, b in zip(self.usage, counts)]
+        return total if total is not None else sum(counts)
 
     def describe(self, model):
         if not self.native:
@@ -144,26 +162,24 @@ class Provider:
                 if type(r.get(key)) is int and r[key] >= 0}
             if r.get("done_reason") == "length":
                 raise ValueError("Output truncated. Request a smaller edit.")
-            usage = r.get("prompt_eval_count", 0) + r.get("eval_count", 0)
-            self.usage[0] += r.get("prompt_eval_count", 0)
-            self.usage[1] += r.get("eval_count", 0)
+            usage = self._account(r, "prompt_eval_count", "eval_count")
             return r["message"]["content"], usage
         if self.anthropic:
             data.update(max_tokens=1024, system=messages[0]["content"], messages=messages[1:])
             r = self.request("/messages", data)
+            tokens = self._account(r.get("usage", {}), "input_tokens", "output_tokens")
             if r.get("stop_reason") != "end_turn" or any(
                     b.get("type") != "text" for b in r["content"]):
                 raise ValueError("Expected a complete text response")
-            usage = r.get("usage", {})
-            counts = [usage.get(k, 0) for k in ("input_tokens", "output_tokens")]
-            self.usage = [a+b for a,b in zip(self.usage, counts)]
-            return "".join(b["text"] for b in r["content"]), sum(counts)
+            return "".join(b["text"] for b in r["content"]), tokens
         data.update(temperature=0, max_tokens=1024)
         r = self.request("/chat/completions", data)
-        usage = r.get("usage") or {}
-        self.usage[0] += usage.get("prompt_tokens", 0)
-        self.usage[1] += usage.get("completion_tokens", 0)
+        tokens = self._account(r.get("usage") if r.get("usage") is not None else {},
+                               "prompt_tokens", "completion_tokens")
         choice = r["choices"][0]
         if choice.get("finish_reason") != "stop":
             raise ValueError("Incomplete compatible response")
-        return choice["message"]["content"], (r.get("usage") or {}).get("total_tokens", 0)
+        message = choice["message"]
+        if message.get("tool_calls") or message.get("function_call") or not isinstance(message.get("content"), str):
+            raise ValueError("Expected a text response without tool calls")
+        return message["content"], tokens

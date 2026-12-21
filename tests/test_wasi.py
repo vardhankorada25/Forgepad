@@ -30,6 +30,13 @@ class WasiPolicy(unittest.TestCase):
                     self.client.debug('target.py','fix',profile='wasi',approve_wasi=consent)
             self.assertRaises(ValueError,wasi_validator,self.project,'tests/test_main.py')
 
+    def test_snapshot_guard_during_review(self):
+        check = wasi_validator(self.project, "target.py")
+        check.verify()
+        (self.root/"dependency.py").write_text("x=2")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            check.verify()
+
     def test_platform_wheels(self):
         from forgepad.wasi import engine_package, ENGINES
         self.assertEqual(len({pin for _, pin in ENGINES.values()}), 5)
