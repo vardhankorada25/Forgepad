@@ -102,17 +102,22 @@ class Provider:
                 self.calls_left -= 1
             try:
                 with self.http.open(req, timeout=150 if data else 8) as response:
-                    self.rate = {k:v for k,v in response.headers.items() if "ratelimit" in k.lower()}
+                    self._record_limits(response.headers)
                     if data and data.get("stream"):
                         return self.stream(response)
                     return json.loads(response.read(4_000_000))
             except urllib.error.HTTPError as exc:
                 exc.close()
+                self._record_limits(exc.headers)
                 wait = exc.headers.get("Retry-After", str(2 ** attempt))
                 if (exc.code != 429 or attempt == self.retries or not wait.isdigit()
                         or int(wait) > 30):
                     raise
                 time.sleep(max(2 ** attempt, int(wait)))
+
+    def _record_limits(self, headers):
+        self.rate = {k: v for k, v in headers.items()
+                     if k.lower() == "retry-after" or "ratelimit" in k.lower()}
 
     def models(self):
         if self.native:

@@ -1,3 +1,24 @@
+# Forgepad 0.10 preview
+
+## Local repair checks
+
+We changed one arithmetic operator per module, identified the target function or line and described the intended behavior. Each run allowed two proposals. A success had to pass sandbox checks, restore the exact source and leave the working file unchanged. The new selector limits Python edits to an unambiguous operator. On a failed first attempt a single clear task hint can select a different operator. We count these retries separately from model choices.
+
+| Development set | 0.9 exact | 0.10 exact | Model first | Hint retry |
+| --- | ---: | ---: | ---: | ---: |
+| Python, Qwen2.5-Coder 1.5B | 2/5 | 5/5 | 3 | 2 |
+| JavaScript, Qwen2.5-Coder 0.5B | 4/6 | 6/6 | 3 | 3 |
+
+Run `python python_operator_check.py` and `python arithmetic_check.py qwen2.5-coder:0.5b` with the pinned runtimes and local models. The scripts download public packages. Python used 15 custom assertions on selected modules from five wheels in WASI. We ran the Python cases in two batches on each version.
+
+* The model selected the correct operator in python-dateutil within_delta, boltons subdict and packaging parse_wheel_filename. cachetools hashkey and toolz partition used the retry. On 0.9 only toolz and boltons matched exactly. The dateutil proposal passed checks but differed from the source.
+* We replaced an earlier boltons bytes2human trial because the guest lacked zlib. That trial is outside the five scored cases.
+* JavaScript first choices succeeded on left-pad, is-sorted and is-power-of-two. lodash.multiply, lodash.divide and repeat-string used retries.
+
+These are injected faults on development fixtures with explicit hints. They measure the combined repair workflow. They do not establish accuracy on unseen bugs or entire packages.
+
+The [initial hosted run](../../actions/runs/50798477961) passed Windows, Linux, Docker and browser checks. A macOS script worker exited with signal 11. Worker crashes remain fatal. See [subsequent checks](../../actions/workflows/sandbox.yml) for reruns with explicit native resource cleanup.
+
 # Forgepad 0.9 preview
 
 ## Local arithmetic repairs on six npm modules

@@ -26,6 +26,19 @@ class Routes(unittest.TestCase):
             self.assertEqual(body["messages"],self.messages[1:])
             self.assertEqual(p.usage,[2,1])
 
+    def test_rate_limit_before_retry(self):
+        from urllib.error import HTTPError
+        provider = Provider("https://example.invalid/v1", remote=True, retries=0)
+        headers = {"Retry-After": "8", "X-RateLimit-Remaining": "0", "Set-Cookie": "ignored"}
+        failure = HTTPError(provider.base, 429, "Too many requests", headers, io.BytesIO())
+        provider.rate = {"old": "stale"}
+        with patch.dict(os.environ, FORGEPAD_KEY="fixture"), patch.object(
+                provider.http, "open", side_effect=failure) as http:
+            with self.assertRaises(HTTPError):
+                provider.models()
+            http.assert_called_once()
+        self.assertEqual(provider.rate, {"Retry-After": "8", "X-RateLimit-Remaining": "0"})
+
     def test_tool_not_run(self):
         p = Provider("https://api.anthropic.com/v1",remote=True)
         with patch.object(p,"request",return_value=dict(stop_reason="tool_use")), \

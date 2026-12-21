@@ -137,7 +137,11 @@ class ScriptTests(unittest.TestCase):
         for profile,code,tests in [
             ('js','module.exports=typeof process','check(subject,"undefined");check(typeof require,"undefined")'),
             ('lua','return io.open("/app/file","w")','check(subject,nil)')]:
-            run=lambda t:run_snapshot(bundle(profile,code,t),30,script=profile)
+            def run(t):
+                try:
+                    return run_snapshot(bundle(profile,code,t),30,script=profile)
+                except RuntimeError as exc:
+                    raise RuntimeError(f"{profile} worker error: {exc}") from exc
             self.assertIsNone(run(tests))
             self.assertTrue(run('check(1,2)'))
             self.assertTrue(run('x=1'))

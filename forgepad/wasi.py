@@ -73,7 +73,8 @@ sys.exit(0 if result.wasSuccessful() else 1)
 """
 
 WORKER = r"""
-import sys, platform, sysconfig
+import sys, platform, sysconfig, faulthandler
+faulthandler.enable()
 if sysconfig.get_platform() == 'win-amd64' and not platform.machine():
     platform.machine = lambda: 'AMD64'
 sys.path.insert(0,'runtime')
@@ -120,7 +121,11 @@ with w.Store(engine) as store:
         status = 4
     sys.stdout.buffer.write(tail)
     sys.stdout.buffer.flush()
-    sys.exit(status if status in (0,1,3,4) else 5)
+    # Release native resources while the Python output callbacks are still live.
+    linker.close()
+module.close()
+engine.close()
+sys.exit(status if status in (0,1,3,4) else 5)
 """
 
 
