@@ -30,6 +30,18 @@ class WasiPolicy(unittest.TestCase):
                     self.client.debug('target.py','fix',profile='wasi',approve_wasi=consent)
             self.assertRaises(ValueError,wasi_validator,self.project,'tests/test_main.py')
 
+    def test_platform_wheels(self):
+        from forgepad.wasi import engine_package, ENGINES
+        self.assertEqual(len({pin for _, pin in ENGINES.values()}), 5)
+        for host, (url, digest) in ENGINES.items():
+            with patch("forgepad.wasi.engine_key", return_value=host):
+                self.assertEqual(engine_package(), (url, digest))
+                self.assertRegex(digest, r"^[a-f0-9]{64}$")
+                self.assertTrue(url.startswith("https://files.pythonhosted.org/"))
+        with patch("forgepad.wasi.engine_key", return_value="unknown"):
+            with self.assertRaisesRegex(RuntimeError, "Unsupported"):
+                engine_package()
+
     def test_integrity(self):
         with patch.dict(os.environ,FORGEPAD_WASI=str(self.root)):
             with self.assertRaisesRegex(ValueError,'Missing'):

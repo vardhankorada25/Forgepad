@@ -1,6 +1,6 @@
 # Forgepad 0.6 · JavaScript, TypeScript, Ruby and Lua
 
-Open **Try scripts.cmd** to run five upstream modules locally. Each suite asks for confirmation and uses the optional Windows x64 WebAssembly runtime. No model or package manager is needed for this check. To watch the repair experiment, run **python script_check.py** in the extracted Forgepad directory with Ollama running. That trusted benchmark creates temporary copies and automatically approves only matching restores and undo inside those copies.
+Open **Try scripts.cmd** to run five upstream modules locally. Each suite asks for confirmation and uses the optional WebAssembly runtime described in WASI.md. No model or package manager is needed for this check. To watch the repair experiment, run **python script_check.py** in the extracted Forgepad directory with Ollama running. That trusted benchmark creates temporary copies and automatically approves only matching restores and undo inside those copies.
 
 Run **python fetch_runtimes.py** once before using these profiles. TypeScript 5.8.3 transpiles the source to CommonJS inside QuickJS. Write JavaScript assertions in forgepad.test.ts against subject exports. Type imports are erased. Runtime dependencies and type checking are unsupported. Ruby 3.3 uses the minimal ruby.wasm 2.10.1 interpreter. Define methods or classes and call them directly in forgepad.test.rb. Gems are unavailable. See examples/last and examples/multiple for ts-extras and Rails Active Support sources, licenses and tests.
 

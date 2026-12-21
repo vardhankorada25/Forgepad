@@ -273,14 +273,58 @@ def arithmetic(line):
     return [left + op + right for op in "-*/+%" if op != hit[0]]
 
 
+def python_arithmetic(body):
+    """Restrict editing to one binary expression in a function's executable body."""
+    import re
+    function, = ast.parse(body).body
+    nodes = [node for stmt in function.body for node in ast.walk(stmt)]
+    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda,
+                          ast.JoinedStr)) and any(isinstance(t, ast.BinOp)
+                                                for t in ast.walk(n)) for n in nodes):
+        return []
+    expressions = [n for n in nodes if isinstance(n, ast.BinOp)]
+    if len(expressions) != 1:
+        return []
+    expr, = expressions
+    if expr.lineno != expr.end_lineno:
+        return []
+    lines = body.splitlines(keepends=True)
+    row = expr.lineno - 1
+    raw = lines[row].encode()
+    # AST columns are UTF-8 byte offsets. Reject extra parentheses or comments in the gap.
+    start, stop = expr.left.end_col_offset, expr.right.col_offset
+    gap = raw[start:stop]
+    if not re.fullmatch(rb"[ \t]*[-+*/%][ \t]*", gap):
+        return []
+    return ["".join(lines[:row]) + (raw[:start] + gap.replace(gap.strip(), op)
+            + raw[stop:]).decode() + "".join(lines[row+1:])
+            for op in (b"-", b"*", b"/", b"+", b"%") if op != gap.strip()]
+
+
+def operator_hint(task):
+    """Use only unambiguous operation words for a second, test-gated candidate."""
+    import re
+    words = set(re.findall(r"[a-z]+", task.lower()))
+    if words & {"never", "not", "avoid", "instead", "without"}:
+        return None
+    groups = {"+": {"concatenate", "append", "sum", "add"},
+              "-": {"subtract", "difference", "remove"},
+              "*": {"multiply", "product", "repeat", "repeated"},
+              "/": {"divide", "quotient"}, "%": {"modulo", "remainder"}}
+    hits = [key for key, names in groups.items() if words & names]
+    return hits[0] if len(hits) == 1 else None
+
+
 def choose_comparison(provider, model, original, current, symbol, task, issue, tried=()):
     import json
     from .core import clean
     python = "-" not in symbol
     span = Focus(original, symbol) if python else Lines(original, symbol)
-    math = not python and "arithmetic operator" in task.lower()
+    math = "arithmetic operator" in task.lower()
     if math:
-        options = arithmetic(span.body)
+        options = python_arithmetic(span.body) if python else arithmetic(span.body)
+        if python and not options:
+            raise ValueError("Choose a function with one simple binary arithmetic expression")
         if not options:
             raise ValueError("Select one simple line with a spaced binary arithmetic operator")
     else:
@@ -294,7 +338,7 @@ def choose_comparison(provider, model, original, current, symbol, task, issue, t
     menu = dict(zip("ABCDEFGHI", choices))
     context = span.body
     display = menu
-    if python and len(span.body) > 1000:
+    if python and not math and len(span.body) > 1000:
         # Each option changes exactly one token on the same line. Only show
         # that line in the menu and a short window in the failing context.
         lines = span.body.splitlines()
@@ -308,8 +352,15 @@ def choose_comparison(provider, model, original, current, symbol, task, issue, t
     if math:
         index = next(i for i, pair in enumerate(zip(span.body, choices[0])) if pair[0] != pair[1])
         menu = {line[index]: line for line in choices}
-        prompt = ("Complete this JavaScript expression. " + task + "\n"
-                  + span.body[:index] + "___" + span.body[index+1:]
+        expression = span.body[:index] + "___" + span.body[index+1:]
+        hint = operator_hint(task)
+        if tried and hint in menu:
+            return span.merge(menu[hint]), 0, "operator hint retry"
+        language = "Python" if python else "JavaScript"
+        if python:
+            expression = expression.splitlines()[span.body[:index].count("\n")].strip()
+        prompt = ("Complete this " + language + " expression. " + task + "\n"
+                  + expression
                   + "\nWhich operator fills the blank? Choose from " + " ".join(menu))
     if len(prompt) > 10000:
         return None
@@ -325,18 +376,18 @@ def choose_comparison(provider, model, original, current, symbol, task, issue, t
     key = json.loads(answer)
     if type(key) is not str or key not in menu:
         raise ValueError("Invalid local selection")
-    return span.merge(menu[key]), tokens
+    return span.merge(menu[key]), tokens, "arithmetic selection" if math else "model selection"
 
 
 def repair_candidate(project, provider, model, path, task, issue, original, current,
                      symbol, references=(), tried=()):
     if (symbol and (path.endswith((".js", ".ts")) or
-                    (path.endswith(".py") and "comparison" in task.lower())) and not references
+                    (path.endswith(".py") and ("comparison" in task.lower() or
+                                                "arithmetic operator" in task.lower()))) and not references
             and getattr(provider, "native", False) is True):
         result = choose_comparison(provider, model, original, current, symbol, task, issue, tried)
         if result:
-            math = path.endswith((".js", ".ts")) and "arithmetic operator" in task.lower()
-            return project.read(path), *result, "arithmetic selection" if math else "model selection"
+            return project.read(path), *result
     def alternate():
         if path.endswith(".py"):
             return guard_retry(original,symbol,task)

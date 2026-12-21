@@ -1,9 +1,15 @@
 # Forgepad
-**0.9 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
 ## Repair a single arithmetic operator
+
+For Python, select an undecorated top-level function with a single arithmetic expression. In a trusted checkout containing a unittest suite, adapt the file and function name to your code.
+
+~~~powershell
+python -m forgepad --root . debug utils.py "Fix the arithmetic operator. Find the difference between dates." --test wasi --symbol within_delta
+~~~
 
 For a simple JavaScript or TypeScript line, include "arithmetic operator" in the task and select one line. With native Ollama, Forgepad asks for a replacement operator and checks the resulting code in the script guest. For example, with a trusted index.js and forgepad.test.js in the project:
 
@@ -37,7 +43,7 @@ python -m forgepad models
 python -m forgepad gui
 ~~~
 
-For WebAssembly on Windows x64, run the optional download once from the source directory. It verifies hashes and writes only under runtime-wasi. GitHub source excludes model weights and runtime binaries.
+For WebAssembly on Windows x64 or experimental Linux and macOS hosts, run the optional download once from the source directory. It verifies hashes and writes only under runtime-wasi. GitHub source excludes model weights and runtime binaries.
 
 ~~~powershell
 python fetch_runtimes.py

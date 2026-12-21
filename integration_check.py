@@ -52,7 +52,7 @@ def browser():
 const {chromium}=require(process.argv[1]);
 const assert=require('node:assert/strict');
 (async()=>{
- const app=await chromium.launch({channel:'msedge',chromiumSandbox:true,headless:true,
+ const app=await chromium.launch({channel:process.platform==='linux'?'chrome':'msedge',chromiumSandbox:true,headless:true,
    args:['--disable-background-networking','--disable-sync']});
  try {
    const page=await app.newPage({offline:true,javaScriptEnabled:false});
@@ -69,6 +69,25 @@ const assert=require('node:assert/strict');
     subprocess.run(["node","-e",script,str(driver)],input=html.encode(),check=True,timeout=50)
 
 
+def docker_check(root):
+    from forgepad import Client
+    from forgepad.container_check import docker_validator
+    (root/"tests").mkdir()
+    (root/"tests"/"test_demo.py").write_text(
+        "import unittest, os, demo\n"
+        "class TestDemo(unittest.TestCase):\n"
+        "    def test_value(self):\n"
+        "        self.assertEqual(os.getuid(), 65534)\n"
+        "        self.assertEqual(demo.demo_function(), 42)\n")
+    with Client(root, state=root.parent/"state") as client:
+        validate = docker_validator(client._project, "demo.py")
+        if not validate((root/"demo.py").read_text()):
+            raise RuntimeError("Expected the original test to fail")
+        if validate("def demo_function(): return 42"):
+            raise RuntimeError("Docker check failed")
+        print("Docker negative and positive controls passed")
+
+
 def main():
     if not __debug__:
         raise RuntimeError("Run this check with assertions enabled")
@@ -79,6 +98,8 @@ def main():
         root = temp/"sample"
         root.mkdir()
         (root/"demo.py").write_text("def demo_function(): return 'body_marker'")
+        if sys.argv[1:] == ["docker"]:
+            return docker_check(root)
         if "browser" not in sys.argv:
             symbols(root)
         if "mcp" not in sys.argv:

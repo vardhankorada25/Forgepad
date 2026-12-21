@@ -1,9 +1,9 @@
-# Forgepad Python SDK 0.9
+# Forgepad Python SDK 0.10
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.9.0-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.10.0-py3-none-any.whl
 ~~~
 
 ## Look up a definition or ask a question
@@ -119,6 +119,10 @@ See [WASI.md](WASI.md) for Client.debug with profile="wasi", approve_wasi, optio
 See [script profiles](SCRIPTS.md) and [test results](RESULTS.md).
 
 ## Arithmetic repair with local Ollama
+
+For Python use profile="wasi", a function name as symbol and "arithmetic operator" in the task. A single-line binary expression with +, -, *, / or % is eligible. The selector preserves the signature and edits one operator token in the body. It rejects ambiguous expressions, nested arithmetic and unsupported operators. The model sees the affected line with a blank. For example, use client.debug("utils.py", "Fix the arithmetic operator. Compute the difference between dates.", profile="wasi", symbol="within_delta", approve_wasi=approve_run).
+
+For Python, JS and TS, if the first selection fails and the task names a single operation, a retry may propose the corresponding untried operator without inference. The SDK identifies that rule as "operator hint retry". Both paths require validation, and saving still requires approval. Check the meaning of the expression in context, especially overloaded operators.
 
 For a simple JavaScript or TypeScript line, use the phrase "arithmetic operator" and a one-line range. Supply a matching forgepad.test.js or forgepad.test.ts and use Client.debug with the corresponding profile. For example, inside a Client session with your own approval callback:
 

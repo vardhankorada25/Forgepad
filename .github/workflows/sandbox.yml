@@ -1,0 +1,39 @@
+name: Sandbox checks
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  guest:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - run: python fetch_runtimes.py
+      - run: python -m unittest discover -s tests
+        env:
+          FORGEPAD_LIVE_WASI: '1'
+  integrations:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker pull python:3.12-slim
+      - run: python3 integration_check.py docker
+      - run: python3 -m pip install --target .ci-browser playwright==1.55.0
+      - run: python3 integration_check.py browser
+        env:
+          PYTHONPATH: .ci-browser

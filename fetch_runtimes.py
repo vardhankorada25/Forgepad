@@ -4,10 +4,10 @@ import io
 from pathlib import Path
 import tarfile
 import urllib.request
-from forgepad.wasi import ARCHIVES, SCRIPTS, TSC_HASH
+from forgepad.wasi import ARCHIVES, SCRIPTS, TSC_HASH, engine_package
 
 FILES = {
-    'rt.whl': ('https://files.pythonhosted.org/packages/8c/77/4ab35eab43a4c333c19b41c6150335444b95cb45069959e3ea73b3b6ad7b/wasmtime-51.0.0-py3-none-win_amd64.whl', None, ARCHIVES['rt.whl']),
+    'rt.whl': (engine_package()[0], None, engine_package()[1]),
     'py.zip': ('https://github.com/brettcannon/cpython-wasi-build/releases/download/v3.15.3/python-3.15.3-wasi_sdk-33.zip', None, ARCHIVES['py.zip']),
     'qjs.wasm': ('https://github.com/quickjs-ng/quickjs/releases/download/v0.18.0/qjs-wasi.wasm', None, SCRIPTS['js'][1]),
     'lua.wasm': ('https://registry.npmjs.org/@antonz/lua-wasi/-/lua-wasi-5.4.6.tgz','package/dist/lua.wasm', SCRIPTS['lua'][1]),

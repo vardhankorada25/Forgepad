@@ -176,12 +176,19 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.p.db.execute("SELECT count(*) FROM snapshots").fetchone()[0],0)
 
     def test_tree_timeout(self):
-        helper = "import time,pathlib;time.sleep(1.8);pathlib.Path('late').touch()"
-        command = ("import subprocess,sys,time,pathlib;"
-                   f"subprocess.Popen([sys.executable,'-c',{helper!r}]);"
-                   "pathlib.Path('started').touch();time.sleep(10)")
-        code, _ = run(self.root, [sys.executable,"-c",command], timeout=1.2)
+        # Let the grandchild signal readiness. Allow slow process startup on busy hosts.
+        helper = ("import time,pathlib\npathlib.Path('started').touch()\n"
+                  "for _ in range(300):\n"
+                  "    if pathlib.Path('release').exists():\n"
+                  "        pathlib.Path('late').touch()\n"
+                  "        break\n"
+                  "    time.sleep(.05)")
+        command = ("import subprocess,sys,time;"
+                   f"subprocess.Popen([sys.executable,'-I','-S','-c',{helper!r}]);"
+                   "time.sleep(15)")
+        code, _ = run(self.root, [sys.executable,"-I","-S","-c",command], timeout=5)
         self.assertEqual(code,124)
         self.assertTrue((self.root/"started").exists())
-        time.sleep(2)
+        (self.root/"release").touch()
+        time.sleep(1)
         self.assertFalse((self.root/"late").exists())

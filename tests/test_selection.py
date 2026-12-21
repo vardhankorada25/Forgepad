@@ -6,6 +6,50 @@ from forgepad.provider import Provider
 
 
 class Selection(unittest.TestCase):
+    def test_python_arithmetic_unicode_and_scope(self):
+        from forgepad.focus import python_arithmetic
+        source = 'def f(x=1+2):\r\n    """x + 1"""\r\n    return \u03c0+x  # +\r\n'
+        choices = python_arithmetic(source)
+        self.assertEqual(len(set(choices)), 4)
+        self.assertIn(source.replace("\u03c0+x", "\u03c0*x"), choices)
+        for value in choices:
+            self.assertEqual(sum(a != b for a, b in zip(value, source)), 1)
+        for expr in ("a**b", "x//2", "a + b * c", "lambda: a + b",
+                     "f'{x+1}'", "(a +\n        b)", "'x + y'", "a | b"):
+            self.assertEqual(python_arithmetic("def f(): return " + expr), [])
+
+    def test_python_operator_prompt(self):
+        provider = Mock(native=True)
+        provider.generate.return_value = '"*"', 3
+        project = Mock()
+        src = "def calc(x):\n    # private\n    return x + 2\n\nother = 0\n"
+        result = repair_candidate(project, provider, "tiny", "m.py", "fix arithmetic operator",
+                                  "secret diagnostic", src, src, "calc")
+        self.assertEqual(result[1], src.replace("x + 2", "x * 2"))
+        self.assertEqual(result[3], "arithmetic selection")
+        prompt = str(provider.generate.call_args)
+        self.assertIn("return x ___ 2", prompt)
+        for word in ("private", "other", "secret diagnostic"):
+            self.assertNotIn(word, prompt)
+        with self.assertRaises(ValueError):
+            repair_candidate(project, provider, "tiny", "m.py", "fix arithmetic operator",
+                             "failure", src, result[1], "calc")
+        project.ask.assert_not_called()
+
+    def test_operator_hint_retry(self):
+        from forgepad.focus import operator_hint
+        self.assertIsNone(operator_hint("Do not add"))
+        self.assertIsNone(operator_hint("add then multiply"))
+        provider = Mock(native=True)
+        provider.generate.return_value = '"-"', 3
+        project = Mock()
+        source = "return a + b"
+        args = project, provider, "tiny", "demo.js", "fix arithmetic operator for product", "failed", source
+        first = repair_candidate(*args, source, "L1-1")
+        second = repair_candidate(*args, first[1], "L1-1", tried=[first[1]])
+        self.assertEqual(second[1:], ("return a * b", 0, "operator hint retry"))
+        provider.generate.assert_called_once()
+
     def test_arithmetic_scope(self):
         from forgepad.focus import arithmetic
         for line in ("return a + b;\r\n", "const n = foo.length / size", "return (x & (x - 1)) === 0"):

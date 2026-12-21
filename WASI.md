@@ -3,7 +3,7 @@
 Double-click **Try WASI.cmd** with local Ollama running. The example reads order items across two modules. Approve the test snapshot, watch the failing assertion, then inspect the patch. Type yes at the separate save prompt only to change the example. In Start.cmd, open examples/orders, select orders.py, switch the dropdown from cases to wasi and click Sandbox debug. Describe the intended behavior, including that normalized duplicate SKUs should have their quantities summed.
 
 ## CLI
-From the extracted Forgepad folder use Python 3.11+ on Windows x64. The first command requires no model. The debug command needs a running provider only if the original fails.
+From the extracted Forgepad folder use Python 3.11+ on Windows x64. Experimental engine pins are also available for Linux with glibc (x86-64 or AArch64) and macOS (Intel or Apple Silicon). Run python fetch_runtimes.py separately on each host. A wheel for a different platform fails verification. See RESULTS.md for validation status. The first command requires no model. The debug command needs a running provider only if the original fails.
 
 ~~~powershell
 python -m forgepad --root examples/orders wasi-test

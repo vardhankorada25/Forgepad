@@ -1,4 +1,4 @@
-"""Pinned Windows WASI profile. A fresh capability-limited guest per check."""
+"""Pinned WASI profile. A fresh capability-limited guest per check."""
 import hashlib
 import io
 import os
@@ -6,14 +6,48 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import time
 import uuid
 import zipfile
 from .core import clean, safe_name
 
+# Wasmtime 51.0.0 wheels. An unknown host must never fall through to a different build.
+ENGINES = {
+    "win-amd64": (
+        "https://files.pythonhosted.org/packages/8c/77/4ab35eab43a4c333c19b41c6150335444b95cb45069959e3ea73b3b6ad7b/wasmtime-51.0.0-py3-none-win_amd64.whl",
+        "ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49"),
+    "linux-x86_64": (
+        "https://files.pythonhosted.org/packages/37/86/b15ec450e98047a9a468f6c883ebe3fba259ea6ddd2503f20aa450c3e957/wasmtime-51.0.0-py3-none-manylinux1_x86_64.whl",
+        "cb4a48bae3de3c0ca99a67e05debbe4bfe48bea7f25ac71ee42fb3fd681ef93c"),
+    "linux-aarch64": (
+        "https://files.pythonhosted.org/packages/71/a3/44a3ece3508bd475c20932bb5a7574126c9b68b1a2c41055c53f38b5c1e5/wasmtime-51.0.0-py3-none-manylinux2014_aarch64.whl",
+        "4c1ea115c98b1b0fe6dca5f7feb72691ec570fd153a6f9402920233118cacadb"),
+    "darwin-x86_64": (
+        "https://files.pythonhosted.org/packages/ad/45/54af6bf5e3203cd939dde8b82bafcbdefb0c397643ad8809a0a666e82a6d/wasmtime-51.0.0-py3-none-macosx_10_13_x86_64.whl",
+        "caa082345cef1a9d70d493a105f620e3c881b9e9a515b153b1d4a5e5bc14e5aa"),
+    "darwin-arm64": (
+        "https://files.pythonhosted.org/packages/5f/96/60eac32aa363bdca05eb0ae306e180530fc9778ce14412d0374fe808ade9/wasmtime-51.0.0-py3-none-macosx_11_0_arm64.whl",
+        "ace48412f269c8f29eb9f160b5259c7895720f986f99a8e84a625bba2d457913"),
+}
+
+
+def engine_key():
+    import platform
+    if sys.platform == "darwin":
+        return "darwin-" + platform.machine().lower()
+    return sysconfig.get_platform()
+
+
+def engine_package():
+    key = engine_key()
+    if key not in ENGINES:
+        raise RuntimeError("Unsupported WASI host " + key)
+    return ENGINES[key]
+
+
 ARCHIVES = {
-    "rt.whl": "ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49",
     "py.zip": "5c16423350e8ea3fc91d197ba17a3bff79e3ff17e4378c8e47f8f69be277ae09",
 }
 
@@ -40,9 +74,7 @@ sys.exit(0 if result.wasSuccessful() else 1)
 
 WORKER = r"""
 import sys, platform, sysconfig
-if sysconfig.get_platform() != 'win-amd64':
-    raise RuntimeError('This runtime requires Windows x64')
-if not platform.machine():
+if sysconfig.get_platform() == 'win-amd64' and not platform.machine():
     platform.machine = lambda: 'AMD64'
 sys.path.insert(0,'runtime')
 import wasmtime as w
@@ -97,7 +129,8 @@ def runtime_path():
 
 
 def unpack(folder, script=None):
-    archives = ARCHIVES if not script else {"rt.whl":ARCHIVES["rt.whl"], **dict([SCRIPTS[script]])}
+    guest = ARCHIVES if not script else dict([SCRIPTS[script]])
+    archives = {"rt.whl": engine_package()[1], **guest}
     for name, digest in archives.items():
         archive = runtime_path()/name
         if not archive.is_file() or archive.stat().st_size > 25_000_000:
