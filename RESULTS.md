@@ -13,6 +13,14 @@ Each pair uses a selected top-level function extracted from two pinned wheels. T
 
 Run `python historical_check.py --controls-only` to check the releases and `python historical_check.py` for the two-attempt local development benchmark. Supply `--cache DIR` with the eight wheels named package-version.whl for offline replay. Wheel hashes are checked before extraction. These are historical function-level regressions selected by the developer. They do not measure full-project debugging accuracy.
 
+### Observed results
+
+Qwen2.5-Coder 1.5B passed both groups on Click on its first attempt. The initial run passed 1/4. Retrying with a revised prompt alone still passed 1/4. Werkzeug proposed an incompatible function signature. Humanize and Jinja2 repeated the original code. Rejected output never reached the guest.
+
+A further Jinja2 run passed both groups with a deterministic conversion-handler retry after an unchanged model response. This brings the combined development result to 2/4 across runs. Only Jinja2 was rerun after adding the handler. The task had to explicitly request a default for overflow. The traceback identified the conversion and the existing exception handler supplied the fallback. This case informed the retry design and cannot serve as independent validation. The two outstanding cases remain in the benchmark. A nonzero exit indicates at least one missed repair.
+
+The hosted Windows job separately exercises a temporary credential through Windows Credential Manager with a simulated transport. The Linux job checks all eight releases without model inference.
+
 ## Repeated local inference
 
 Three disposable addition repair, persistence and undo runs per model passed with keep_alive set to zero. Qwen2.5-Coder 1.5B took 7.28, 7.47 and 8.10 seconds, with median 7.47. The 0.5B model took 4.89, 3.22 and 3.23 seconds, with median 3.23. Use `python independence.py --repeat 3` and optionally `--model qwen2.5-coder:0.5b`. The operating system and its disk cache stayed running throughout.

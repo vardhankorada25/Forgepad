@@ -182,7 +182,7 @@ class Client:
             if on_check:
                 on_check(issue)
             return issue
-        proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol)
+        proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol, cancelled=cancelled)
         if proposal is not None:
             self._verify = check.verify
         return proposal
@@ -197,7 +197,7 @@ class Client:
         return self._pending
 
     def repair(self, path: str, task: str, validate: Callable[[str], str | None],
-               *, attempts: int = 2, symbol=None) -> Proposal | None:
+               *, attempts: int = 2, symbol=None, cancelled=None) -> Proposal | None:
         """A trusted static validator returns None on success or a diagnostic."""
         self._check()
         self._pending = None
@@ -215,6 +215,8 @@ class Client:
         for step in range(attempts + 1):
             if not retry:
                 issue = validate(current)
+            if cancelled is not None and cancelled.is_set():
+                raise InterruptedError('Repair cancelled')
             if issue is None:
                 if not step:
                     return None

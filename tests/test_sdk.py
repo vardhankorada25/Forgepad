@@ -38,6 +38,18 @@ class SDKTests(unittest.TestCase):
             self.assertIn("previous reply", self.gen.call_args.args[1][-1]["content"])
             self.assertEqual(self.path.read_bytes(), b"def inc(x): return x\n")
 
+    def test_cancellation_prevents_retry(self):
+        import threading
+        event = threading.Event()
+        self.path.write_text("def inc(x): return x")
+        def respond(*args, **kwargs):
+            event.set()
+            return answer("def inc(x): return x")
+        self.gen.side_effect = respond
+        with self.assertRaises(InterruptedError):
+            self.client.repair("a.py", "Increment x", lambda _: "error", symbol="inc", cancelled=event)
+        self.gen.assert_called_once()
+
     def test_rejected_function_cannot_extend_budget(self):
         self.path.write_text("def inc(x): return x")
         self.gen.return_value = answer("def other(x): return x")

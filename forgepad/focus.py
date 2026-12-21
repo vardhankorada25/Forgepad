@@ -386,6 +386,57 @@ def choose_comparison(provider, model, original, current, symbol, task, issue, t
     return span.merge(menu[key]), tokens, "arithmetic selection" if math else "model selection"
 
 
+def conversion_retry(source, symbol, task, issue):
+    """Extend a single existing default-return handler at a failing conversion."""
+    import re
+    if not re.search(r"\b(?:default|fallback)\b", task, re.I):
+        return None
+    # A second conversion in an except clause may have an earlier, handled error.
+    if "FAILED (" in issue and "FAILED (errors=1)" not in issue:
+        return None
+    issue = issue.rsplit("Traceback (most recent call last):", 1)[-1]
+    errors = re.findall(r"(?m)^(ValueError|TypeError|OverflowError):", issue)
+    frames = re.findall(r'File "[^"\n]+", line (\d+), in '+re.escape(symbol)+r'\b', issue)
+    if len(errors) != 1 or not frames:
+        return None
+    span = Focus(source, symbol)
+    line = int(frames[-1])
+    error = errors[0]
+    if error.removesuffix("Error").lower() not in task.lower() and error.lower() not in task.lower():
+        return None
+    candidates = []
+    for block in ast.walk(span.node):
+        if not isinstance(block, ast.Try) or len(block.handlers) != 1 or len(block.body) != 1:
+            continue
+        stmt = block.body[0]
+        if not isinstance(stmt, ast.Return) or not stmt.lineno <= line <= stmt.end_lineno:
+            continue
+        call = stmt.value
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                and call.func.id in ("int","float","complex")):
+            continue
+        handler = block.handlers[0]
+        if len(handler.body) != 1 or not isinstance(handler.body[0], ast.Return):
+            continue
+        node = handler.type
+        if not isinstance(node, (ast.Tuple, ast.Name)) or node.lineno != node.end_lineno:
+            continue
+        names = node.elts if isinstance(node, ast.Tuple) else [node]
+        if not names or not all(isinstance(n, ast.Name) and n.id in
+                {"TypeError","ValueError","OverflowError"} - {error} for n in names):
+            continue
+        candidates.append((node, [n.id for n in names] + [error]))
+    if len(candidates) != 1:
+        return None
+    node, names = candidates[0]
+    rows = span.body.splitlines(keepends=True)
+    index = node.lineno - span.node.lineno
+    row = rows[index].encode()
+    rows[index] = (row[:node.col_offset] + ("(" + ", ".join(names) + ")").encode()
+                   + row[node.end_col_offset:]).decode()
+    return span.merge("".join(rows))
+
+
 def repair_candidate(project, provider, model, path, task, issue, original, current,
                      symbol, references=(), tried=(), retry=False):
     if (symbol and (path.endswith((".js", ".ts")) or
@@ -406,6 +457,9 @@ def repair_candidate(project, provider, model, path, task, issue, original, curr
     prompt = feedback(task,issue,current,original,symbol)
     scoped_local = symbol and path.endswith(".py") and getattr(provider, "native", False) is True
     if retry and scoped_local:
+        corrected = conversion_retry(original, symbol, task, issue)
+        if corrected and corrected != current and corrected not in tried:
+            return project.read(path), corrected, 0, "conversion handler retry"
         import re
         first_line = Focus(original, symbol).body.splitlines()[0]
         error = re.findall(r"(?m)^([A-Za-z]+Error):", issue)

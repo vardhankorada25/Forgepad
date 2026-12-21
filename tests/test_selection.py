@@ -6,6 +6,20 @@ from forgepad.provider import Provider
 
 
 class Selection(unittest.TestCase):
+    def test_conversion_retry_requires_traceback_and_explicit_task(self):
+        from forgepad.focus import conversion_retry
+        code = "# header\r\ndef parse(x):\r\n    try:\r\n        return int(x)\r\n    except ValueError:  # note\r\n        return 0\r\n"
+        trace = 'File "/app/code.py", line 4, in parse\nOverflowError: out of range'
+        task = "Use the default on overflow"
+        result = conversion_retry(code, "parse", task, trace)
+        self.assertEqual(result, code.replace("ValueError", "(ValueError, OverflowError)"))
+        for note, error in [("correct this", trace), (task, "OverflowError: no frame"),
+                            (task, trace.replace("line 4","line 6")), (task, trace.replace("Overflow","Key"))]:
+            self.assertIsNone(conversion_retry(code, "parse", note, error))
+        chained = "ValueError: first\nTraceback (most recent call last):\n" + trace
+        self.assertEqual(conversion_retry(code, "parse", task, chained), result)
+        self.assertIsNone(conversion_retry(result, "parse", task, trace))
+
     def test_python_arithmetic_unicode_and_scope(self):
         from forgepad.focus import python_arithmetic
         source = 'def f(x=1+2):\r\n    """x + 1"""\r\n    return \u03c0+x  # +\r\n'

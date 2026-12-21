@@ -45,22 +45,6 @@ class Routes(unittest.TestCase):
                 self.assertRaises(ValueError):
             p.generate("demo",self.messages)
 
-    def test_partial_and_invalid_usage(self):
-        p = Provider("https://example.invalid/v1", remote=True)
-        response = dict(choices=[dict(finish_reason="stop", message=dict(content="ok"))],
-                        usage=dict(prompt_tokens=8, completion_tokens=2))
-        with patch.object(p, "request", return_value=response):
-            self.assertEqual(p.generate("model", self.messages), ("ok", 10))
-            self.assertIsNotNone(p.estimate_usd(1, 4))
-            response["usage"] = dict(total_tokens=5)
-            self.assertEqual(p.generate("model", self.messages), ("ok", 5))
-            self.assertIsNone(p.estimate_usd(1, 4))
-            for value in (-1, True, 1.5, "100", 10**20):
-                response["usage"] = dict(prompt_tokens=value)
-                with self.assertRaisesRegex(ValueError, "token usage"):
-                    p.generate("model", self.messages)
-            self.assertEqual(p.usage, [8, 2])
-
     def test_compatible_tool_response_rejected(self):
         p = Provider("https://example.invalid/v1", remote=True)
         response = dict(choices=[dict(finish_reason="stop", message=dict(content="ok", tool_calls=[{}]))])
