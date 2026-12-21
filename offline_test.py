@@ -1,5 +1,4 @@
 """Local acceptance test. Run as a separate process, with no external socket access."""
-import ast
 import json
 import os
 from pathlib import Path
@@ -9,10 +8,6 @@ import tempfile
 import time
 import uuid
 from unittest.mock import patch
-
-from forgepad.__main__ import main
-from forgepad.core import Project
-from forgepad.provider import DEFAULT, Provider
 
 connections = []
 
@@ -29,6 +24,10 @@ def restrict(event, args):
 def run():
     sys.addaudithook(restrict)
     os.environ.pop("FORGEPAD_KEY", None)
+    # Keep this guard in place from the very first Forgepad import.
+    from forgepad.__main__ import main
+    from forgepad.core import Project
+    from forgepad.provider import DEFAULT, Provider
     import socket
     try:
         socket.getaddrinfo("example.invalid", 443)
@@ -36,6 +35,12 @@ def run():
         pass
     else:
         raise RuntimeError("DNS guard failed")
+    try:
+        sys.audit("socket.connect", None, ("192.0.2.1", 443))
+    except PermissionError:
+        pass
+    else:
+        raise RuntimeError("External socket guard failed")
     try:
         Provider("https://example.invalid/v1", True).models()
     except ValueError:
@@ -71,9 +76,16 @@ def run():
             before, after = project.db.execute(
                 "SELECT before,after FROM snapshots WHERE project=? ORDER BY id LIMIT 1",
                 (project.key,)).fetchone()
+            if after != project.read(target.name) or after == original:
+                raise RuntimeError("Saved repair does not match the persisted snapshot")
             if before != original:
                 raise RuntimeError("Original snapshot lost")
-            project.save(target.name, project.read(target.name), before)
+            project.db.close()
+            project = Project(repo)
+            undo = project.undo_pair(target.name)
+            if undo != (after, original):
+                raise RuntimeError("Could not recover undo state after reopening")
+            project.save(target.name, *undo)
             if target.read_bytes() != original.encode():
                 raise RuntimeError("Restore failed")
             print(json.dumps(dict(model=DEFAULT, loopback_connections=len(connections),

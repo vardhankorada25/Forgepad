@@ -1,5 +1,35 @@
 # Forgepad 0.10 preview
 
+## Five-project Python repair benchmark
+
+The first evaluation used Qwen2.5-Coder 1.5B on five tasks fixed before the run. The model had up to two attempts per task. Each case uses a function from a hash-checked PyPI wheel with one deliberately injected error. The harness removes docstrings and normalizes syntax. Flask uses an in-memory environment mapping. The other cases use only the function and any required imports. These are small, authored tasks. Some of the packages had appeared in earlier execution checks.
+
+The unmodified functions passed both visible and held-out checks. Every injected error failed both. Only the selected broken function, task and visible failure enter the repair workflow. A fresh WASI guest scores the proposed function against the hidden assertions. The fixture is never saved. The rerun reused the validated controls, task text, model and two-attempt limit.
+
+| Package | Injected error | Initial evaluation | Development rerun |
+| --- | --- | --- | --- |
+| Requests 2.32.5 | Included the end position when slicing | Model pass | Model pass |
+| Flask 3.0.3 | Removed case normalization | Extra import rejected | Model pass with redundant import removed |
+| Pygments 2.19.2 | Joined two membership tests incorrectly | Unchanged | Membership rule pass |
+| idna 3.10 | Packed start at the wrong offset | No progress | No progress |
+| python-dotenv 1.1.1 | Combined regex flags incorrectly | Rejected response | Model bit selection pass |
+
+The initial result was **1/5**. The development rerun scored **4/5** with two function replies, one constrained model selection and one rule-based repair. A Flask retry dropped an extra plain import before validating the function against the original signature. No import was added to the source.
+
+A separate follow-up on idna passed the visible and held-out checks. The model had added redundant parentheses. Forgepad now rejects structurally identical Python replies and can try an explicit bit width from the task. This last repair was rule-generated. Only idna was rerun after this change.
+
+The first evaluation measured previously unused tasks. The misses informed the retry design, so the second score is a development result. Neither score estimates whole-repository repair accuracy. The model weights stayed unchanged.
+
+Run `python holdout_check.py --controls-only` for the controls, or `python holdout_check.py` for local evaluation. By default this downloads the five public wheels without installing them. For offline replay use `--cache DIR` with files named exactly as below. Use the pinned [WASI runtime](WASI.md) and install the model in advance. A nonzero exit means a failure or incomplete run.
+
+```text
+requests-2.32.5.whl
+flask-3.0.3.whl
+pygments-2.19.2.whl
+idna-3.10.whl
+python-dotenv-1.1.1.whl
+```
+
 ## Historical release checks
 
 Each pair uses a selected top-level function extracted from two pinned wheels. The harness removes docstrings and normalizes source with the Python AST. Small shims supply Click argument metadata and Werkzeug query iteration. Inputs cover only the selected behavior. Each older function must fail both groups of custom assertions, and the newer function must pass both. The repair prompt receives the symbol, task and visible failure. The separate test group is only used to score a passing proposal. Neither the newer function nor the separate test group goes into the model context. No fixture files may change during repair.

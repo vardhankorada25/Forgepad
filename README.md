@@ -3,6 +3,12 @@
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
+## Measure local repairs
+
+Run `python holdout_check.py --controls-only` with the [Python WASI runtime](WASI.md) to check five pinned Python package fixtures. Omit `--controls-only` to run local Qwen2.5-Coder 1.5B with two attempts per case. Use `--model qwen2.5-coder:0.5b` for the smaller model. See [the benchmark and its limitations](RESULTS.md).
+
+For a startup and rollback check without disconnecting your computer, run `python offline_test.py` with Ollama already running and the default model installed. The test restricts Python socket events to the local model endpoint before importing Forgepad. It verifies saved content, closes and reopens the project, checks the undo record and restores the original file. The socket hook covers the Python process. The Ollama service and OS remain online.
+
 ## What happens during review
 
 The CLI and Python SDK check the inputs again after you approve a debug proposal. If a test or another file in the checked snapshot changed, start a new debug run. The original source remains in place. Approval is still required for each write.

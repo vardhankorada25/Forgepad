@@ -118,6 +118,15 @@ def run(case, old, fixed, model):
     print(name, "both release controls passed", flush=True)
     if not model:
         return True
+    return evaluate(case, old, model)
+
+
+def evaluate(case, old, model):
+    """Score a repair after the caller validated both controls for this case."""
+    name, _, symbol, _, _, _, task, visible, held = case
+    target, tests = "subject.py", "tests/test_issue.py"
+    public = suite(symbol, visible)
+    private = suite(symbol, held)
     base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
     root = base / "fixture"
     (root/"tests").mkdir(parents=True)
@@ -137,7 +146,7 @@ def run(case, old, fixed, model):
                 if (root/target).read_bytes() != old.encode() or (root/tests).read_bytes() != public.encode():
                     raise RuntimeError("Unapproved change")
             passed = bool(proposal and outcomes[0] and not outcomes[-1]
-                          and check(proposal.after, private) is None)
+                          and run_snapshot({target: proposal.after, tests: private}, 60) is None)
             print(name, client.repair_method, "held-out pass", passed, "candidates tested", len(outcomes)-1, flush=True)
             return passed
     finally:

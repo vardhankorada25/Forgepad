@@ -172,7 +172,7 @@ class Project:
             raise ValueError("No snapshot")
         return row
 
-    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None):
+    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None, retry_import=False):
         old = self.read(name) if name else None
         if edit and not name:
             raise ValueError("Choose a file")
@@ -240,6 +240,8 @@ class Project:
                 answer = answer.replace("\r\n", "\n").replace("\n", "\r\n")
             if focus:
                 try:
+                    if retry_import and isinstance(focus, Focus) and provider.native is True:
+                        answer = focus.without_repeated_import(answer)
                     answer = focus.merge(answer)
                 except ValueError as exc:
                     from .focus import RejectedFunction
