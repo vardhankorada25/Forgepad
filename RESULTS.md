@@ -1,4 +1,22 @@
-# Forgepad 0.7 preview
+# Forgepad 0.8 preview
+
+## Local Python questions
+
+On a Windows x64 development set of 15 short identifier questions across six packages, the first search result improved from 4/15 correct files in 0.7 to 15/15 in 0.8. The new locate command returned the expected name and file in 15/15 cases without inference.
+
+Qwen2.5-Coder 1.5B returned the exact identifier in 3/15 plain SDK questions and 12/15 with ask_project. The latter supplies a matching definition, its name and location. Two earlier prompts scored 5/15 and 3/15. These cases guided development. The score measures the whole lookup and answer process on familiar examples. It does not establish independent accuracy, code repair success or a change in the weights. The three misses were UndefinedName, html5_parse_legacy_color and just_fix_windows_console.
+
+Run `python project_check.py --questions qwen2.5-coder:1.5b` to compare plain and source-assisted answers. Matching ignores surrounding whitespace and backticks. The file score in this command uses the current index in both modes. To reproduce the old file ranking, use the 0.7 index with the same prepared inputs.
+
+## Sandbox checks
+
+The six selected Python suites below passed 847 active tests with 32 skips. Run `python project_check.py --repair` after runtime setup. The repair checks inject comparison errors into disposable copies and require the original failure, passing tests, byte-exact proposed source and unchanged files on disk.
+
+The cssselect tokenizer repair missed with two attempts, including a rerun using a shorter prompt. With three attempts the model-selected comparison menu restored the original on the last choice. The CLI and SDK now exclude all tried comparisons during a single run. This is a bounded search over three candidates. It does not demonstrate first-choice model accuracy.
+
+An intermediate version shortened all Python comparison prompts. A candidate on roman then triggered a WASI trap or execution budget stop. Forgepad stopped without writing. The final version keeps full context for small functions and shortens menus only for functions over 1,000 characters. On the final rerun, roman passed on the first selection and cssselect on the third. Exact symbol searches ranked the expected file first in 19 of 19 cases.
+
+## Previous script comparison from 0.7
 
 ## Local repair comparison on Windows x64
 
@@ -10,18 +28,24 @@ Across all eight script modules, 66 checks passed on the originals. Each injecte
 
 ## Upstream Python tests
 
-Run `python project_check.py` to download four pinned source distributions from PyPI into memory. The script verifies SHA-256 before reading Python files and runs unittest inside WASI. No package installation or host import of upstream code is needed. The script also tests exact-name retrieval against these packages.
+Run `python project_check.py` to download six pinned source distributions from PyPI into memory. The script verifies SHA-256 before reading Python files and runs unittest inside WASI. No package installation or host import of upstream code is needed. The script also tests exact-name retrieval against these packages.
 
 | Project | Active tests passed | Selection |
 | --- | ---: | --- |
+| [Pyflakes 3.4.0](https://pypi.org/project/pyflakes/3.4.0/) | 692 | Ten modules imported via unittest adapters, excluding test_api. 18 skipped. |
+| [cssselect 1.2.0](https://pypi.org/project/cssselect/1.2.0/) | 12 | Removed the native lxml import and excluded four dependent tests. Renamed the parser iterator attribute next_token to next_item to avoid a filter false positive. |
 | [webcolors 1.11.1](https://pypi.org/project/webcolors/1.11.1/) | 36 | Default discovery. One comment abbreviated to avoid a credential filter false positive. |
 | [pathspec 0.11.2](https://pypi.org/project/pathspec/0.11.2/) | 61 | Git ignore, wildmatch and MatchFileTest. The initial full run had 36 errors in two classes that create temporary directories. These are excluded from the read-only run. |
 | [colorama 0.4.6](https://pypi.org/project/colorama/0.4.6/) | 38 | Five modules imported through a test adapter. Another 14 tests skipped upstream. |
 | [roman 4.2](https://pypi.org/project/roman/4.2/) | 8 | Upstream tests.py moved into the discovery directory. |
 
-All 143 active tests passed on the selected suites. The correct file ranked first in 15 of 15 exact symbol searches. Natural-language retrieval remains unmeasured. With `python project_check.py --repair`, the local model restored an injected boundary error in roman's toRoman function on the first selection. The eight upstream tests passed and the source remained unchanged on disk. These projects run independently of the older extracted more-itertools comparison.
+The prepared inputs are also used for the identifier questions. All fixture edits happen in memory or disposable copies.
 
-## Release checks
+## 0.8 release checks
+
+The live Windows x64 suite passed 86 tests before the final short-function prompt adjustment. Both local models passed the addition and rollback check. The calculator repair and rollback passed with the Python process restricted to loopback Ollama. Physical disconnection remains untested.
+
+## Earlier release checks
 
 All 76 tests passed with live WASI enabled on Windows x64. The SDK wheel passed proposal, save and undo checks. A 0.6 test project retained memory, history and undo both when reopened and when restored to a new directory. Read-only MCP discovery and symbol lookup passed. Windows rejected the Playwright Edge launch with EPERM. Docker was unavailable.
 

@@ -130,7 +130,7 @@ class Project:
                                  "GROUP BY role ORDER BY role",(self.key,)).fetchall()
         lines = [f"{role} {count} ({tokens} tokens)" for role,count,tokens in totals]
         recent = self.db.execute("SELECT role,substr(body,1,180) FROM events WHERE project=? "
-                                 "AND role IN ('user','check','save','undo') ORDER BY id DESC LIMIT 8",
+                                 "AND role IN ('user','check','save','saved','undo') ORDER BY id DESC LIMIT 8",
                                  (self.key,)).fetchall()
         lines.extend(f"{r} • {clean(' '.join(t.split()))}" for r,t in reversed(recent))
         return "\n".join(lines) or "No project history"

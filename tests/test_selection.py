@@ -41,6 +41,36 @@ class Selection(unittest.TestCase):
         self.assertNotIn("header", str(self.provider.generate.call_args))
         self.assertNotEqual(after, self.choose('"A"', after)[1])
 
+    def test_python_menu_preserves_long_body(self):
+        source = "def f(n):\n    if n > 2:\n        return n\n" + "    # other work\n"*180 + "    return 0\n"
+        provider = Mock(native=True)
+        provider.generate.return_value = '"A"', 4
+        project = Mock()
+        project.read.return_value = source
+        result = repair_candidate(project, provider, "tiny", "demo.py", "fix comparison",
+                                  "wrong output", source, source, "f")
+        self.assertEqual(result[1], source.replace("n > 2", "n < 2"))
+        prompt = provider.generate.call_args.args[1][-1]["content"]
+        self.assertLess(len(prompt), 500)
+        self.assertIn("A: if n < 2:", prompt)
+
+    def test_failed_comparisons_never_repeat(self):
+        source = "def f(n): return n > 1"
+        provider = Mock(native=True)
+        provider.generate.return_value = '"A"', 4
+        project = Mock()
+        project.read.return_value = source
+        tried = []
+        def select():
+            return repair_candidate(project, provider, "tiny", "demo.py", "fix comparison",
+                                    "wrong", source, tried[-1] if tried else source, "f", tried=tried)[1]
+        for _ in range(3):
+            tried.append(select())
+        self.assertEqual(len(set(tried)), 3)
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            select()
+        self.assertEqual(provider.generate.call_count, 3)
+
     def test_invalid_selection(self):
         for reply in ('"D"', 'null', '{}', '["A"]', 'return true;', '"A" extra'):
             with self.assertRaises(ValueError):

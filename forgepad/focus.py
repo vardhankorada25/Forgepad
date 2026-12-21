@@ -255,20 +255,31 @@ def python_comparisons(body):
     return result
 
 
-def choose_comparison(provider, model, original, current, symbol, task, issue):
+def choose_comparison(provider, model, original, current, symbol, task, issue, tried=()):
     import json
     from .core import clean
     python = "-" not in symbol
     span = Focus(original, symbol) if python else Lines(original, symbol)
     options = python_comparisons(span.body) if python else comparisons(span.body)
-    choices = [line for line in options if span.merge(line) != current]
+    choices = [line for line in options if span.merge(line) not in (current, *tried)]
+    if options and not choices:
+        raise ValueError("Comparison choices exhausted")
     if not choices:
         return None
     # Put the requirement last. No surrounding files, host commands or free-form edits.
     menu = dict(zip("ABCDEFGHI", choices))
-    prompt = ("Failing code:\n" + span.body + "\nObserved failure:\n" + issue[-400:]
+    context = span.body
+    display = menu
+    if python and len(span.body) > 1000:
+        # Each option changes exactly one token on the same line. Only show
+        # that line in the menu and a short window in the failing context.
+        lines = span.body.splitlines()
+        row = next(i for i, (a, b) in enumerate(zip(lines, choices[0].splitlines())) if a != b)
+        context = "\n".join(lines[max(0, row-3):row+4])
+        display = {key: value.splitlines()[row] for key, value in menu.items()}
+    prompt = ("Failing code:\n" + context + "\nObserved failure:\n" + issue[-400:]
               + "\nPossible replacements:\n"
-              + "\n".join(k + ": " + v.strip() for k, v in menu.items())
+              + "\n".join(k + ": " + v.strip() for k, v in display.items())
               + "\nRequirement: " + task)
     if len(prompt) > 10000:
         return None
@@ -285,11 +296,11 @@ def choose_comparison(provider, model, original, current, symbol, task, issue):
 
 
 def repair_candidate(project, provider, model, path, task, issue, original, current,
-                     symbol, references=()):
+                     symbol, references=(), tried=()):
     if (symbol and (path.endswith((".js", ".ts")) or
                     (path.endswith(".py") and "comparison" in task.lower())) and not references
             and getattr(provider, "native", False) is True):
-        result = choose_comparison(provider, model, original, current, symbol, task, issue)
+        result = choose_comparison(provider, model, original, current, symbol, task, issue, tried)
         if result:
             return project.read(path), *result, "model selection"
     def alternate():

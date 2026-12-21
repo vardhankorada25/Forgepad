@@ -68,6 +68,9 @@ class ScriptTests(unittest.TestCase):
         self.assertNotIn("task 0",p.summary())
         self.assertIn("user 25",p.summary())
         self.assertEqual(len(p.history(100)),25)
+        p.save("recent.py", None, "x = 1")
+        self.assertIn("recent.py", self.c.summary())
+        self.assertNotIn("x = 1", self.c.summary())
 
     def test_profiles(self):
         for profile in ('js','lua','ts','rb'):

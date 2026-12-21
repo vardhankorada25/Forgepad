@@ -24,6 +24,62 @@ class SDKTests(unittest.TestCase):
         self.client = self.enterContext(Client(self.root, state=self.tmp/"state"))
         self.gen = self.enterContext(patch.object(Provider, "generate", return_value=answer("x=1")))
 
+    def test_locate_returns_spelling_without_model(self):
+        self.path.write_text("def iterTreeEntries(): pass")
+        (self.root/"test_example.py").write_text("def test_iter_tree_entries(): pass")
+        self.assertEqual(self.client.locate("iterate tree entries"), ("iterTreeEntries", "a.py:1"))
+        self.gen.assert_not_called()
+
+    def test_locate_ignores_excluded_source(self):
+        self.path.write_text("def private_function(): pass")
+        (self.root/".forgepadignore").write_text("a.py")
+        with self.assertRaises(ValueError):
+            self.client.locate("private function")
+        self.gen.assert_not_called()
+
+    def test_project_question_is_scoped(self):
+        self.path.write_text("noise = 5\nclass HTTPServerError:\n    pass\nother = 3\n")
+        (self.root/"test_example.py").write_text("def test_http_server_error(): pass")
+        self.gen.return_value = ("HTTPServerError", 4)
+        self.assertEqual(self.client.ask_project("Where is HTTP server error?"),
+                         ("HTTPServerError", "a.py:2"))
+        prompt = self.gen.call_args.args[1][-1]["content"]
+        self.assertIn("class HTTPServerError", prompt)
+        for excluded in ("noise", "other =", "test_example"):
+            self.assertNotIn(excluded, prompt)
+
+    def test_project_question_declines_custom_endpoints(self):
+        for url in ("https://example.org/v1", "http://127.0.0.1:1234/v1"):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                with Client(self.root, state=self.tmp/"state", base=url,
+                            approve_remote=lambda *args: True) as client:
+                    client.ask_project("lookup")
+        self.gen.assert_not_called()
+
+    def test_project_question_filters_entire_file(self):
+        self.path.write_text("def lookup(): pass\npassword = " + repr("sample_value"))
+        for task in ("lookup", "password="+"sample_value", " ", "a"*2001):
+            with self.assertRaises(ValueError):
+                self.client.ask_project(task)
+        self.gen.assert_not_called()
+
+    def test_project_question_no_match(self):
+        self.path.write_text("def calculate(): pass\n")
+        with self.assertRaises(ValueError):
+            self.client.ask_project("missing")
+        self.gen.assert_not_called()
+
+    def test_project_question_budget(self):
+        self.path.write_text("def calculate():\n    return " + repr("x"*4000))
+        self.client.ask_project("calculate")
+        self.assertLess(len(self.gen.call_args.args[1][-1]["content"]), 1700)
+
+    def test_project_question_closed(self):
+        self.client.close()
+        with self.assertRaises(RuntimeError):
+            self.client.ask_project("lookup")
+        self.gen.assert_not_called()
+
     def test_approval_is_literal_and_single_use(self):
         p = self.client.propose("a.py", "fix")
         self.assertIn("+x=1", p.patch)

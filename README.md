@@ -1,7 +1,18 @@
 # Forgepad
-**0.7 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.8 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
+
+## Find code by describing it
+
+From the source checkout, try these commands with a trusted Python project. The first prints the best matching identifier and its source line without using AI. The second asks local Ollama about one matching definition. Check the printed location before relying on the answer.
+
+~~~powershell
+python -m forgepad --root . locate "choose comparison"
+python -m forgepad --root . ask-project "How does choose comparison limit prompt length?"
+~~~
+
+See the [SDK guide](SDK.md) for scope and the [test results](RESULTS.md) for six Python projects including Pyflakes and cssselect.
 
 ## Changes in 0.7
 

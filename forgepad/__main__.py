@@ -70,6 +70,7 @@ def repair(project, provider, args):
                 f"Send filtered snapshots to local Docker for up to {job['remaining']+1} checks?"):
             return 1
         validate = validator(project, name, profile, args.timeout)
+        tried = []
         original = current = project.read(name)
         if (not symbol and len(original) > 6000) or clean(original) != original:
             raise ValueError("Select a small non-sensitive file")
@@ -85,7 +86,8 @@ def repair(project, provider, args):
                 return 1
             from .focus import repair_candidate
             before,candidate,tokens,method = repair_candidate(
-                project,provider,args.model,name,job["task"],issue,original,current,symbol,job["refs"])
+                project,provider,args.model,name,job["task"],issue,original,current,symbol,job["refs"],tried)
+            tried.append(candidate)
             print("Testing",method)
             if before != original:
                 raise ValueError("Source changed during debugging")
@@ -138,6 +140,8 @@ def main():
     sub.add_parser("store-key")
     for action in ("models", "map", "history", "summary", "gui", "status", "commit-preview"):
         sub.add_parser(action)
+    sub.add_parser("locate", help="Find a Python definition without inference").add_argument("task")
+    sub.add_parser("ask-project", help="Answer from a local Python definition").add_argument("task")
     ask = sub.add_parser("ask")
     ask.add_argument("task")
     ask.add_argument("--file")
@@ -199,6 +203,15 @@ def main():
         if not confirm("Restore trusted source archive into a new folder?"):
             return 1
         print("Restored files:", restore(args.archive, args.destination))
+        return 0
+    if args.action in ("ask-project", "locate"):
+        from .sdk import Client
+        if not provider.native:
+            raise ValueError("Project questions require native Ollama")
+        with Client(args.root, model=args.model) as client:
+            lookup = client.locate if args.action == "locate" else client.ask_project
+            answer, location = lookup(args.task)
+            print(answer, f"\n[Source {location}]")
         return 0
     project = Project(args.root)
     try:

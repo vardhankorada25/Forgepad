@@ -1,10 +1,28 @@
-# Forgepad Python SDK 0.6
+# Forgepad Python SDK 0.8
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.6.0-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.8.0-py3-none-any.whl
 ~~~
+
+## Look up a definition or ask a question
+
+~~~python
+from forgepad import Client
+
+with Client(".") as client:
+    identifier, location = client.locate("choose comparison")
+    print(identifier, location)
+    answer, source = client.ask_project("How does choose comparison limit prompt length?")
+    print(answer, source)
+~~~
+
+Both methods rank symbol names by matching words, including snake_case and CamelCase. They inspect up to ten ranked files for Python definitions. A source location uses a project-relative path and one-based starting line. The result is a best guess. Ambiguous requests, ignored files and filtering can select an unrelated definition. No matching eligible definition raises ValueError. Use client.search for alternative files.
+
+Only ask_project sends the question and a source excerpt to the installed native Ollama model. The excerpt starts at the definition and includes at most 36 lines and 1,600 characters. The question limit is 2,000 characters. No chat history, external endpoints or automatic edits are used. Files flagged by the credential filter are skipped. The filter can miss sensitive text. Keep private files outside the project or exclude them in .forgepadignore. Review the source because a model can still invent details.
+
+Use client.summary() for local counts and the last eight recorded requests, checks and file events. This reads the project history without sending it to a model. Scoped SDK questions are excluded from the conversation log.
 
 ## Preview a fix
 Save this as a script beside the forgepad package. Supply a trusted folder containing an existing calc.py. Adjust the task and path to suit your project.
