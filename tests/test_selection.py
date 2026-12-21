@@ -1,0 +1,77 @@
+import unittest
+from unittest.mock import Mock, patch
+
+from forgepad.focus import comparisons, python_comparisons, repair_candidate
+from forgepad.provider import Provider
+
+
+class Selection(unittest.TestCase):
+    def test_quotes_and_comments(self):
+        line = "  return s === ' > ' && x >= 0;\r\n"
+        self.assertEqual(len(comparisons(line)), 3)
+        for edited in comparisons(line):
+            self.assertIn("' > '", edited)
+            self.assertTrue(edited.endswith(";\r\n"))
+        for bad in ("a > b // comment","x >= y\nz > 2", "f(' > ')", "x => x < 2"):
+            self.assertEqual(comparisons(bad), [])
+
+    def test_direction_candidates(self):
+        self.assertEqual(comparisons("x < a ? a : x < b ? b : x"),
+                         ["x > a ? a : x < b ? b : x", "x < a ? a : x > b ? b : x"])
+
+    def test_python_tokens(self):
+        body = 'def f(x):\r\n    return x>0  # >\r\n'
+        self.assertIn(body.replace("x>0", "x>=0"), python_comparisons(body))
+        self.assertEqual(python_comparisons("def f(x): return 0 < x < 2"), [])
+        self.assertEqual(python_comparisons("def f(x): return x < 0 or x > 10"), [])
+
+    def choose(self, reply, previous=None):
+        self.provider = Mock(native=True)
+        self.provider.generate.return_value = reply, 7
+        initial = "header\nreturn a > b;\ntail"
+        project = Mock()
+        project.read.return_value = initial
+        return repair_candidate(project, self.provider, "tiny", "file.js", "fix", "bad",
+                                initial, previous or initial, "L2-2")
+
+    def test_selection_and_retry(self):
+        before, after, tokens, method = self.choose('"A"')
+        self.assertEqual(after, before.replace(">", "<"))
+        self.assertEqual((tokens, method), (7, "model selection"))
+        self.assertNotIn("header", str(self.provider.generate.call_args))
+        self.assertNotEqual(after, self.choose('"A"', after)[1])
+
+    def test_invalid_selection(self):
+        for reply in ('"D"', 'null', '{}', '["A"]', 'return true;', '"A" extra'):
+            with self.assertRaises(ValueError):
+                self.choose(reply)
+
+    def test_remote_route_does_not_select(self):
+        project = Mock()
+        project.ask.return_value = "a < b", "a > b", 1
+        provider = Mock(native=False)
+        result = repair_candidate(project, provider, "test", "a.ts", "fix", "bad",
+                                  "a < b", "a < b", "L1-1")
+        self.assertEqual(result[3], "model")
+        provider.generate.assert_not_called()
+
+    def test_local_schema_and_metrics(self):
+        provider = Provider()
+        response = {"message": {"content": '"A"'}, "eval_count": 4,
+                    "eval_duration": 900, "load_duration": -1}
+        with patch.object(provider, "models", return_value=["demo"]), patch.object(
+                provider, "request", return_value=response) as request:
+            self.assertEqual(provider.generate("demo", [], choices=("A","B")), ('"A"', 4))
+            payload = request.call_args.args[1]
+            self.assertEqual(payload["format"], {"type":"string","enum":["A","B"]})
+            self.assertEqual(payload["options"]["num_predict"], 16)
+            self.assertEqual(provider.performance, {"eval_duration":900, "eval_count":4})
+
+    def test_price_validation(self):
+        p = Provider()
+        self.assertIsNone(p.estimate_usd(1, 2))
+        p.usage = [500000, 250000]
+        self.assertEqual(p.estimate_usd(1, 4), 1.5)
+        for invalid in (True, "1", -1, float("nan"), float("inf")):
+            with self.assertRaises(ValueError):
+                p.estimate_usd(invalid, 0)

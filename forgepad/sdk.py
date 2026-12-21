@@ -19,10 +19,12 @@ class Proposal:
 
 
 class _Route(Provider):
-    def generate(self, model, messages):
+    def generate(self, model, messages, *, choices=None):
         if self.remote and (self.calls_left <= 0 or
                 self.consent(self.base, model, tuple(m["content"] for m in messages)) is not True):
             raise PermissionError("Remote budget exhausted or request declined")
+        if choices and self.native:
+            return super().generate(model, messages, choices=choices)
         return super().generate(model, messages)
 
 
@@ -110,6 +112,18 @@ class Client:
     @property
     def usage(self):
         return dict(zip(("input_tokens", "output_tokens"), self._route.usage))
+
+    @property
+    def performance(self):
+        """Latest native generation metrics. Durations are nanoseconds."""
+        return self._route.performance.copy()
+
+    @property
+    def rate_limits(self):
+        return self._route.rate.copy()
+
+    def estimate_usd(self, input_price, output_price):
+        return self._route.estimate_usd(input_price, output_price)
 
     def debug(self, path, task, *, profile="cases", attempts=2, approve_container=None,
               timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None):

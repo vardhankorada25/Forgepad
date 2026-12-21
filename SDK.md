@@ -99,3 +99,9 @@ See [WASI.md](WASI.md) for Client.debug with profile="wasi", approve_wasi, optio
 
 
 See [script profiles](SCRIPTS.md) and [test results](RESULTS.md).
+
+## Local comparison selection and telemetry
+
+For native Ollama, Client.debug can offer the model a menu of relational operator changes. Use symbol="L3-3" for one simple JS or TS line. For Python use profile="wasi", the function name as symbol, and the word comparison in the task. This is intended for boundary errors. The SDK reports "model selection" in repair_method when it uses a menu. Invalid selections fail before validation. Review the patch even after tests pass.
+
+Client.performance returns the latest available native load, evaluation and total durations in nanoseconds plus token counts. Client.rate_limits copies rate-limit headers from the latest successful response. Client.estimate_usd(input_price, output_price) uses caller-supplied USD prices per million reported tokens across the client session. Missing breakdowns can reduce the estimate. It returns None without reported usage. Provider pricing, caching, other charges and actual account balances are outside this calculation.

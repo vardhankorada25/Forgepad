@@ -1,7 +1,11 @@
 # Forgepad
-**0.6 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
+**0.7 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
+
+## Changes in 0.7
+
+The local model can choose a single comparison edit in a JavaScript or TypeScript line, or in a Python function when asked to fix a comparison. Each proposal still runs through the selected validator and diff review. See [measured results](RESULTS.md) for the three new script examples, upstream Python tests and remaining limits.
 
 ## Quick start
 
@@ -24,7 +28,7 @@ Python supports pure unittest projects. JavaScript, TypeScript, Ruby and Lua sup
 
 A local-first coding assistant for small projects. MIT licensed, single-user, early preview. No subscription, OpenAI account or pip packages required. Model weights have separate licenses.
 
-**On this PC** start Ollama, double-click Start.cmd and choose Open folder. Pick a small text file and type a task. Ask explains the selected file. Propose edit opens a diff that you can apply or reject. Ctrl+Enter asks, Ctrl+S reviews manual edits. Detach clears the file context. Undo previews the latest snapshot. Use the CLI for new files, multiple files, approved tests and third-party APIs.
+**On Windows** start Ollama, double-click Start.cmd and choose Open folder. Pick a small text file and type a task. Ask explains the selected file. Propose edit opens a diff that you can apply or reject. Ctrl+Enter asks, Ctrl+S reviews manual edits. Detach clears the file context. Undo previews the latest snapshot. Use the CLI for new files, multiple files, approved tests and third-party APIs.
 
 **Try sandbox.cmd** runs an automatic local repair on a disposable calculator example. To review a fix yourself, open examples/calculator, select calculator.py, ask to fix both functions and click **Sandbox debug**. The built-in cases interpreter supports small integer functions. For multi-file Python unittest projects, select wasi or open Try WASI.cmd. The optional offline runtime supports Windows x64. See WASI.md for the example, SDK and limits. Docker remains experimental.
 

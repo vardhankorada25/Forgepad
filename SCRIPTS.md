@@ -58,3 +58,7 @@ The SDK wheel requires FORGEPAD_WASI pointing to the extracted runtime-wasi fold
 QuickJS-NG [v0.18.0](https://github.com/quickjs-ng/quickjs/releases/tag/v0.18.0) qjs-wasi.wasm was checked against the release digest. Lua [5.4.6](https://www.npmjs.com/package/@antonz/lua-wasi/v/5.4.6) was unpacked from an integrity-checked npm archive. See the [build limitations](https://github.com/nalgeon/lua-wasi). Both SHA-256 values are pinned in forgepad/wasi.py. See the linked projects for runtime licenses.
 
 Examples contain complete source modules from [ms 2.1.3](https://www.npmjs.com/package/ms/v/2.1.3), [is-number 7.0.0](https://www.npmjs.com/package/is-number/v/7.0.0) and [json.lua 0.1.2](https://github.com/rxi/json.lua/tree/v0.1.2), with their licenses. Forgepad supplies the tests. Only disposable copies receive injected faults.
+
+## Native Ollama comparison edits
+
+Single-line JS and TS selections up to 220 characters with a whitespace-delimited ordering operator can use a small menu of replacements. For two or three operators, the menu flips one direction at a time. The model can select only a listed option. This heuristic can miss the intended edit. Choose a wider span for other changes. Explicit reference attachments bypass this mode. See [0.7 experiments](RESULTS.md) for example packages and test counts.

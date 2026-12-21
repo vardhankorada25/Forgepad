@@ -36,6 +36,18 @@ class Provider:
         self.cancelled = None
         self.vault = False
         self.usage = [0, 0]
+        self.performance = {}
+
+    def estimate_usd(self, input_price, output_price):
+        """User-supplied USD rates per million reported tokens."""
+        import math
+        prices = (input_price, output_price)
+        if any(type(rate) not in (int, float) or not 0 <= rate <= 1e12
+               or not math.isfinite(rate) for rate in prices):
+            raise ValueError("Use finite nonnegative prices up to 1e12")
+        if not sum(self.usage):
+            return None
+        return sum(tokens * rate for tokens, rate in zip(self.usage, prices)) / 1_000_000
 
     def describe(self, model):
         if not self.native:
@@ -108,16 +120,23 @@ class Provider:
                     if not m.get("remote_host") and "cloud" not in m["name"].lower()]
         return [m["id"] for m in self.request("/models")["data"]]
 
-    def generate(self, model, messages):
+    def generate(self, model, messages, *, choices=None):
         data = dict(model=model, messages=messages, stream=False)
         if self.native:
             if model not in self.models():
                 raise ValueError("Select an installed local model using models")
             data.update(options=dict(num_ctx=4096, num_predict=1024, temperature=0,
                                      num_thread=4), keep_alive=0, stream=bool(self.on_chunk))
+            if choices:
+                data["format"] = {"type": "string", "enum": list(choices)}
+                data["options"]["num_predict"] = 16
             if model.startswith("qwen3"):
                 data["think"] = False
             r = self.request("/chat", data)
+            self.performance = {key: r[key] for key in (
+                "load_duration", "total_duration", "prompt_eval_duration",
+                "eval_duration", "prompt_eval_count", "eval_count")
+                if type(r.get(key)) is int and r[key] >= 0}
             if r.get("done_reason") == "length":
                 raise ValueError("Output truncated. Request a smaller edit.")
             usage = r.get("prompt_eval_count", 0) + r.get("eval_count", 0)

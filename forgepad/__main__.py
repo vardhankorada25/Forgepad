@@ -165,6 +165,8 @@ def main():
     sub.add_parser("check").add_argument("argv", nargs=argparse.REMAINDER)
     args = parser.parse_args()
     provider = Provider(args.base, args.remote, args.retries)
+    if args.prices is not None:
+        provider.estimate_usd(*args.prices)  # Validate before any network call.
     provider.vault = args.vault
     provider.calls_left = args.max_requests
     if args.action == "store-key":
@@ -293,9 +295,9 @@ def main():
         if provider.rate:
             print("Rate limits", provider.rate)
         if args.prices is not None:
-            if sum(provider.usage):
-                estimate = sum(rate * tokens for rate, tokens in zip(args.prices, provider.usage))
-                print(f"Estimated reported text cost: USD {estimate/1_000_000:.8f} (not a cap)")
+            estimate = provider.estimate_usd(*args.prices)
+            if estimate is not None:
+                print(f"Estimated reported text cost: USD {estimate:.8f} (not a cap)")
             else:
                 print("Cost unavailable. No token breakdown reported.")
         project.db.close()

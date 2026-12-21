@@ -40,7 +40,7 @@ try:
         raise SystemExit("Restore failed")
     project.db.close()
     print(json.dumps(dict(model=args.model, seconds=round(time.perf_counter()-start, 2),
-                          tokens=tokens, passed=True)))
+                          tokens=tokens, metrics=provider.performance, passed=True)))
 
 finally:
     if "project" in globals():

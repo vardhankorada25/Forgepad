@@ -1,4 +1,34 @@
-# Forgepad 0.6 preview
+# Forgepad 0.7 preview
+
+## Local repair comparison on Windows x64
+
+With Qwen2.5-Coder 1.5B and at most two attempts, the previous engine restored 0 of 3 new JavaScript examples. The new engine restored 3 of 3 with identical tasks, selected lines, injected errors and checks. The model picks a label from generated comparison edits. This measures a change in the repair system. The weights stayed the same. The examples informed development, including reducing the menu for multiple comparisons after clamp initially failed. This is a small development benchmark, with no estimate of general accuracy.
+
+Run `python script_check.py --comparisons` after setting up the WASI runtimes and local model. The three packages are [clamp 1.0.1](https://www.npmjs.com/package/clamp/v/1.0.1), [is-natural-number 4.0.1](https://www.npmjs.com/package/is-natural-number/v/4.0.1) and [is-positive 3.1.0](https://www.npmjs.com/package/is-positive/v/3.1.0). The clamp harness adapts the five upstream tape assertions and adds three. The other two harnesses are custom.
+
+Across all eight script modules, 66 checks passed on the originals. Each injected defect failed, and all eight repairs matched the original bytes, saved and rolled back in disposable copies. Three used model selection, one used generated Lua and four used the rule retries listed below. Run `python script_check.py` to repeat the full experiment.
+
+## Upstream Python tests
+
+Run `python project_check.py` to download four pinned source distributions from PyPI into memory. The script verifies SHA-256 before reading Python files and runs unittest inside WASI. No package installation or host import of upstream code is needed. The script also tests exact-name retrieval against these packages.
+
+| Project | Active tests passed | Selection |
+| --- | ---: | --- |
+| [webcolors 1.11.1](https://pypi.org/project/webcolors/1.11.1/) | 36 | Default discovery. One comment abbreviated to avoid a credential filter false positive. |
+| [pathspec 0.11.2](https://pypi.org/project/pathspec/0.11.2/) | 61 | Git ignore, wildmatch and MatchFileTest. The initial full run had 36 errors in two classes that create temporary directories. These are excluded from the read-only run. |
+| [colorama 0.4.6](https://pypi.org/project/colorama/0.4.6/) | 38 | Five modules imported through a test adapter. Another 14 tests skipped upstream. |
+| [roman 4.2](https://pypi.org/project/roman/4.2/) | 8 | Upstream tests.py moved into the discovery directory. |
+
+All 143 active tests passed on the selected suites. The correct file ranked first in 15 of 15 exact symbol searches. Natural-language retrieval remains unmeasured. With `python project_check.py --repair`, the local model restored an injected boundary error in roman's toRoman function on the first selection. The eight upstream tests passed and the source remained unchanged on disk. These projects run independently of the older extracted more-itertools comparison.
+
+## Release checks
+
+All 76 tests passed with live WASI enabled on Windows x64. The SDK wheel passed proposal, save and undo checks. A 0.6 test project retained memory, history and undo both when reopened and when restored to a new directory. Read-only MCP discovery and symbol lookup passed. Windows rejected the Playwright Edge launch with EPERM. Docker was unavailable.
+
+Both models passed independence.py. Single samples on the addition fixture took 5.44 s for 1.5B and 3.37 s for 0.5B, including 2.93 s and 1.63 s of reported loading, respectively. These are observations on one PC. The model server may benefit from OS caching. The calculator test repaired two functions and rolled back in 6.04 s with the Python test process restricted to loopback Ollama. Physical disconnected boot, other platforms, live external billing and vault validation remain open.
+
+## 0.6 results retained for comparison
+
 
 ## Public module checks on Windows x64
 

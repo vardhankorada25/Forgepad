@@ -1,4 +1,4 @@
-"""Three full upstream modules. Test clean code, inject a fault, evaluate local proposals."""
+"""Full upstream modules. Test clean code, inject a fault, evaluate local proposals."""
 import sys
 import tempfile
 import shutil
@@ -8,7 +8,13 @@ from forgepad import Client
 from forgepad.scripts import script_validator
 from offline_test import restrict
 
-SAMPLES = [
+EXTRA = [
+    ('clamp', 'index.js', 'L5-5', 'value < min', 'value > min', 'Clamp values below the lower bound to min. Preserve values inside the interval and cap larger values at max.'),
+    ('is-natural-number', 'index.js', 'L30-30', 'val >= 1', 'val > 1', 'Accept all positive safe integers including one. Preserve option handling.'),
+    ('is-positive', 'index.js', 'L3-3', 'n > 0', 'n >= 0', 'Only strictly positive numbers qualify. Reject zero and preserve the type check.'),
+]
+
+SAMPLES = EXTRA + [
     ("last","array-last.ts","L34-34","return array.at(-1);","return array.at(0);",
      "Return the last item with array.at using index -1. Keep the tab and semicolon."),
     ("multiple","multiple.rb","L10-10","self % number == 0","self % number != 0",
@@ -22,6 +28,8 @@ SAMPLES = [
 ]
 
 def main(samples=SAMPLES):
+    if not __debug__:
+        raise RuntimeError("Run this check with assertions enabled")
     sys.addaudithook(restrict)
     for folder, name, span, original, defect, task in samples:
         root = Path(tempfile.gettempdir())/uuid.uuid4().hex
@@ -52,4 +60,8 @@ def main(samples=SAMPLES):
             shutil.rmtree(root)
 
 if __name__ == "__main__":
-    main()
+    import argparse
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--comparisons", action="store_true", help="Only test the three comparison fixtures")
+    args = parser.parse_args()
+    main(EXTRA if args.comparisons else SAMPLES)

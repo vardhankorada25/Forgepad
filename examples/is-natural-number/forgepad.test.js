@@ -1,0 +1,9 @@
+check(subject(1), true);
+check(subject(2), true);
+check(subject(0), false);
+check(subject(0,{includeZero:true}), true);
+check(subject(-1), false);
+check(subject(1.5), false);
+check(subject('1'), false);
+check(subject(2**53), false);
+check(subject(NaN), false);
