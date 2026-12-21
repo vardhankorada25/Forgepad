@@ -84,11 +84,21 @@ def bundle(profile, source, tests):
 
 
 def script_validator(project, path, profile, timeout=60, cancelled=None):
-    test = "forgepad.test."+profile
-    if profile not in SCRIPTS or not path.endswith("."+profile) or path.lower() == test:
+    from pathlib import PurePosixPath
+    file = PurePosixPath(path)
+    if profile not in SCRIPTS or file.suffix != "." + profile or file.stem.lower().endswith(".test"):
         raise ValueError("Choose a matching script source file")
-    if not {path,test}.issubset(project.files()):
-        raise ValueError("Include the source file and "+test)
+
+    def resolve_test():
+        names = set(project.files())
+        generic = "forgepad.test." + profile
+        local = {str(file.with_suffix(".test." + profile)), str(file.with_name(generic))}
+        options = local.intersection(names) or ({generic} & names)
+        if path not in names or len(options) != 1:
+            raise ValueError("Include the source file and one matching test suite")
+        return options.pop()
+
+    test = resolve_test()
     old, tests = project.read(path), project.read(test)
     bundle(profile,old,tests)
 
@@ -104,7 +114,7 @@ def script_validator(project, path, profile, timeout=60, cancelled=None):
         return result
 
     def verify():
-        if old != project.read(path) or tests != project.read(test):
+        if resolve_test() != test or old != project.read(path) or tests != project.read(test):
             raise ValueError("Script or tests changed during debugging")
     check.verify = verify
     check.minimum = 0

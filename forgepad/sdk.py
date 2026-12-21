@@ -158,6 +158,12 @@ class Client:
     def estimate_usd(self, input_price, output_price):
         return self._route.estimate_usd(input_price, output_price)
 
+    def detect_scripts(self, *, profile="scripts", approve_wasi=None, timeout=60, cancelled=None):
+        """Report paired JS, TS, Lua and Ruby checks without model calls or edits."""
+        from .script_detection import scan
+        self._check()
+        return scan(self._project, profile, approve_wasi, timeout, cancelled)
+
     def detect(self, *, approve_wasi=None, timeout=60, cancelled=None):
         """Return (test failure or None, ranked findings). No model calls or writes."""
         from .detection import detect

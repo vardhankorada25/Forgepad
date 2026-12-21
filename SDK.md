@@ -6,6 +6,22 @@ Use Python 3.11+ from the extracted source folder. Start your trusted local Olla
 python -m pip install --no-index --no-deps .\forgepad-0.10.0-py3-none-any.whl
 ~~~
 
+## Detect script failures
+
+```python
+from forgepad import Client
+
+with Client("./my-project") as client:
+    reports = client.detect_scripts(
+        profile="scripts",
+        approve_wasi=lambda root, n: input(f"Run {n} isolated suites under {root}? ") == "yes",
+    )
+    for report in reports:
+        print(report.path, report.test, report.checks, report.issue or "passed")
+```
+
+Select one language with `profile="js"`, `"ts"`, `"rb"` or `"lua"`. The scan accepts 1 to 16 pairs. The timeout applies separately to each pair. An issue with zero completed checks indicates an incomplete run. Ambiguous pairing, a missing runtime, timeout, cancellation or a changed snapshot aborts the scan. A module with no paired suite is outside the scan. For a selected source, use `client.debug(report.path, task, profile=report.profile, approve_wasi=...)` with a new approval callback. Review the proposal before saving.
+
 ## Locate a failure without a file name
 
 ```python

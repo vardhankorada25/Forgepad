@@ -194,7 +194,7 @@ def launch(folder, model):
                 return
         mode = "read-only WebAssembly unittest snapshot" if profile == "wasi" else "forgepad.cases.json"
         if profile in ("js","lua","ts","rb"):
-            mode = f"WebAssembly with forgepad.test.{profile}"
+            mode = f"WebAssembly with paired {profile} tests"
             symbol = simpledialog.askstring("Script scope", "Line range such as L5-12, or blank for whole file")
             if symbol is None:
                 return

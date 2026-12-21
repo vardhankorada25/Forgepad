@@ -179,7 +179,9 @@ def main():
     sub.add_parser("usage")
     sub.add_parser("container-test")
     sub.add_parser("script-test").add_argument("file")
-    sub.add_parser("detect")
+    detect_parser = sub.add_parser("detect")
+    detect_parser.add_argument("--profile", default="wasi",
+                               choices=("wasi", "scripts", "js", "ts", "lua", "rb"))
     sub.add_parser("wasi-test")
     sub.add_parser("describe")
     sub.add_parser("branch")
@@ -273,13 +275,26 @@ def main():
         if args.action == "script-test":
             from .scripts import script_validator
             profile = args.file.rsplit(".",1)[-1]
-            if not confirm(f"Run {args.file} and forgepad.test.{profile} in WebAssembly?"):
+            if not confirm(f"Run {args.file} and its paired {profile} tests in WebAssembly?"):
                 return 1
             validate = script_validator(project,args.file,profile,args.timeout)
             issue = validate(project.read(args.file))
             print(issue or "Script passed",validate.summary)
             return int(bool(issue))
         if args.action == "detect":
+            if args.profile != "wasi":
+                from .script_detection import scan
+
+                def allow_scan(root, count):
+                    return confirm(f"Run {count} isolated script suites under {root} in WebAssembly?")
+
+                results = scan(project, args.profile, allow_scan, args.timeout)
+                for row in results:
+                    status = "INCOMPLETE" if not row.checks else "FAIL" if row.issue else "PASS"
+                    print(f"{status} {row.path} ({row.test}, {row.checks} checks)")
+                    if row.issue:
+                        print(row.issue)
+                return int(any(row.issue for row in results))
             from .detection import detect
             if not confirm("Trace one unittest suite in read-only Python WebAssembly?"):
                 return 1

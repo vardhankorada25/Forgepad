@@ -1,5 +1,23 @@
 # Forgepad 0.10 preview
 
+## Published regressions in five projects
+
+Each failing release reproduced a documented behavior and its upstream fix passed the same test. No mutations, AI inference or proposed fixes were used. The tests are short independent reproductions, one per project.
+
+| Project and upstream report | Affected → fixed | Files in each snapshot | Behavior checked |
+| --- | --- | --- | --- |
+| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 → 2.20.0 | 338 → 339 | Terminal palette had 254 entries instead of 256 |
+| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 → 3.8.1 | 33 | Code span containing a closing tag lost its content |
+| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 → 0.5.5 | 21 | Transaction block collapsed four statements into one |
+| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 → 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
+| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 → 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
+
+Run `python release_check.py` with Python WASI and QuickJS installed. The benchmark fetches public fixtures from PyPI and npm. For offline use, pass `--cache DIRECTORY` containing the exact pinned wheels named `name-version.whl` in lowercase and the two minified bundles named `dayjs-version.js`. SHA-256 pins cover each wheel and each JavaScript bundle.
+
+The Python benchmark passes all Python files in each pinned wheel directly to the WASI test harness. This lets it exercise library files outside the interactive scanner's size and sensitive-text limits. Those limits remain in place for user projects. The file counts describe available code, not executed coverage. Importing packages during test setup initially crowded out useful trace entries, so the final tests import them before tracing. Top-ranked functions included public entry points and constructors. Detection reproduced the failures but did not reliably pinpoint the faulty lines. Day.js used the SDK script scanner and one named test.
+
+The mixed script fixture detected one failing module per language and a passing JavaScript control. The eight bundled example suites passed 66 checks. Those are separate from the five release comparisons.
+
 ## Cross-file detection on three fresh packages
 
 The detector ranked the injected fault first in 3/3 cases on the first completed scan of each mutation. All three original package snapshots passed without findings. No file, symbol, repair task or model was supplied to detection. The benchmark checked the first candidate against the known mutation before requesting a repair.

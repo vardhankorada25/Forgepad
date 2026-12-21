@@ -6,6 +6,12 @@ Run **python fetch_runtimes.py** once before using these profiles. TypeScript 5.
 
 Explicit index or remainder instructions can trigger a one-line rule retry. Every retry must pass guest checks. The SDK exposes repair_method.
 
+## Detect failing JavaScript, TypeScript, Ruby and Lua modules
+
+Run `python -m forgepad --root ./my-project detect --profile scripts` to discover paired tests. Use `js`, `ts`, `rb` or `lua` instead of `scripts` to scan one language. Each pair runs in a separate WebAssembly guest after one confirmation for the displayed number of suites. No model is used. Only files listed by Forgepad are considered. The scanner rejects ambiguous suites, missing pairs for named tests and more than 16 suites. Modules without tests are skipped. Debugging uses a sibling test first, then the legacy generic root test when no local suite exists.
+
+Name a test after its module, for example `src/price.js` and `src/price.test.js`. The generic `forgepad.test.js` also works in a folder with one JavaScript source. The scanner reports failing modules and case numbers, plus incomplete runs. It cannot infer missing tests or follow imports between script modules. See [the real release comparisons](RESULTS.md) for measured coverage.
+
 ## Use a project
 
 In Start.cmd open a folder, select a .js, .ts, .rb or .lua file, describe the expected behavior and select the matching extension before choosing Sandbox debug. Specify a line span such as L11-13 to keep edits local. Leave it blank for a file up to 6000 characters. Review the proposed diff even when every check passes.

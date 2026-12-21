@@ -13,6 +13,12 @@ python -m forgepad --model qwen2.5-coder:0.5b offline-status --profile js
 
 Exit code 0 means local Ollama lists the model and the required files match their pinned hashes. Exit code 1 means a prerequisite is missing or unreadable. The command does not create project history, generate code, download files or change connectivity. Run the functional check below to test inference. Physical offline startup still requires a disconnected machine.
 
+## Detect failing JavaScript, TypeScript, Ruby and Lua modules
+
+Run `python -m forgepad --root ./my-project detect --profile scripts` to discover paired tests. Use `js`, `ts`, `rb` or `lua` instead of `scripts` to scan one language. Each pair runs in a separate WebAssembly guest after one confirmation for the displayed number of suites. No model is used. See [script tests](SCRIPTS.md) for the test format.
+
+Name a test after its module, for example `src/price.js` and `src/price.test.js`. The generic `forgepad.test.js` also works in a folder with one JavaScript source. The scanner reports failing modules and case numbers, plus incomplete runs. It cannot infer missing tests or follow imports between script modules. See [the real release comparisons](RESULTS.md) for measured coverage.
+
 ## Detect failures across Python files
 
 Run `python -m forgepad --root ./my-project detect` with the [Python WASI runtime](WASI.md) and unittest files under `tests/`. Approve one sandbox run. No target name, model or API key is required. A failing suite returns exit code 1 and shows likely functions with their definition lines and counts of failing and passing tests that called them. Passing tests return 0.
