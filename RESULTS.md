@@ -1,3 +1,34 @@
+# Forgepad 0.9 preview
+
+## Local arithmetic repairs on six npm modules
+
+Each case changes one operator in a real npm module. We supplied the failing line and a description of the intended behavior. QuickJS in WASI checked the original, the mutation and each candidate against custom assertions (19 across the six modules). A success requires a passing proposal identical to the original source and an unchanged working file. The table shows the successful attempt within a two-proposal limit.
+
+| Module | 0.8 Qwen 1.5B | 0.9 Qwen 1.5B | 0.9 Qwen 0.5B |
+| --- | --- | --- | --- |
+| lodash.multiply 4.9.0 | Miss | 1 | Miss |
+| lodash.divide 4.9.0 | Miss | 1 | 2 |
+| left-pad 1.3.0 | Miss | 1 | 1 |
+| is-sorted 1.0.5 | Miss | 1 | 1 |
+| repeat-string 1.6.1 | Miss | 2 | Miss |
+| is-power-of-two 1.0.0 | Miss | 2 | 1 |
+| Exact restorations | 0/6 | 6/6 | 4/6 |
+
+The 0.8 baseline used the same harness with free-form line generation. An intermediate letter menu missed the first five cases and the worker exited during the sixth baseline check. A fresh run using direct operator selection completed all six. These are development examples with injected faults, selected lines and custom tests. They measure this repair workflow. They do not measure unaided fault localization, complete upstream suites or general model accuracy. We used installed Qwen2.5-Coder models without training.
+
+After runtime setup, run the following in a trusted source checkout. The harness downloads pinned index.js files from npm, verifies SHA-256, then restricts Python socket connections to local Ollama. A missed repair returns a nonzero exit code.
+
+~~~powershell
+python arithmetic_check.py
+python arithmetic_check.py qwen2.5-coder:0.5b
+~~~
+
+## Local timing and recovery
+
+On Windows x64, three runs of the addition fixture took 7.49, 6.26 and 4.74 seconds for 1.5B (median 6.26), and 4.27, 3.61 and 3.74 seconds for 0.5B (median 3.74). Run python independence.py --repeat 3 with an optional --model name. Each trial requests Ollama keep_alive=0 and checks syntax, persistence and undo. OS caching and other activity can affect these numbers. Physical offline boot remains unverified.
+
+A disposable project saved and exported with 0.8 reopened in place and restored to a new location with 0.9. Both retained memory, history, the edited file and a working undo.
+
 # Forgepad 0.8 preview
 
 ## Local Python questions

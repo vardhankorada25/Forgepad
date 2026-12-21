@@ -181,7 +181,7 @@ def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None):
         text = clean(out.decode("utf8", "replace")).strip()
         if script:
             if errors or p.returncode not in (0,1,2,4):
-                raise RuntimeError("Script worker failed. "+clean(errors.decode(errors="replace"))[-400:])
+                raise RuntimeError(f"Script worker failed. Exit {p.returncode}. "+clean(errors.decode(errors="replace"))[-400:])
             marker = re.search(r"(?m)^FORGEPAD_CHECKS ([1-9]\d{0,5}) ([01])\Z",text)
             if p.returncode or not marker:
                 return text[-900:]+" Script failed, trapped or ran no checks"

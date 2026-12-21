@@ -6,6 +6,47 @@ from forgepad.provider import Provider
 
 
 class Selection(unittest.TestCase):
+    def test_arithmetic_scope(self):
+        from forgepad.focus import arithmetic
+        for line in ("return a + b;\r\n", "const n = foo.length / size", "return (x & (x - 1)) === 0"):
+            edits = arithmetic(line)
+            self.assertEqual(len(set(edits)), 4)
+            for edit in edits:
+                self.assertEqual(len(edit), len(line))
+                self.assertEqual(sum(a != b for a, b in zip(edit, line)), 1)
+        for bad in ("return - x", "return 'a + b'", "x + y // a", "a / b + c",
+                    "x + y\nz", "x++", "x => x + y", "return /a + b/", "x + -y"):
+            self.assertEqual(arithmetic(bad), [])
+
+    def test_no_arithmetic_fallback(self):
+        provider = Mock(native=True)
+        project = Mock()
+        source = "return x + y + z"
+        with self.assertRaisesRegex(ValueError, "simple line"):
+            repair_candidate(project, provider, "tiny", "demo.js", "fix arithmetic operator",
+                             "failed", source, source, "L1-1")
+        provider.generate.assert_not_called()
+        project.ask.assert_not_called()
+
+    def test_arithmetic_retry(self):
+        initial = "private\n  return a + b;\r\ntail"
+        project = Mock()
+        project.read.return_value = initial
+        provider = Mock(native=True)
+        provider.generate.side_effect = lambda *args, choices: ('"' + choices[0] + '"', 5)
+        args = project, provider, "tiny", "a.ts", "Fix arithmetic operator", "fail", initial
+        tried = []
+        for count in range(4, 0, -1):
+            result = repair_candidate(*args, initial, "L2-2", tried=tried)
+            self.assertEqual(result[3], "arithmetic selection")
+            self.assertNotIn(result[1], tried)
+            tried.append(result[1])
+            self.assertEqual(len(provider.generate.call_args.kwargs["choices"]), count)
+            self.assertNotIn("private", str(provider.generate.call_args))
+        with self.assertRaisesRegex(ValueError, "exhausted"):
+            repair_candidate(*args, initial, "L2-2", tried=tried)
+        project.ask.assert_not_called()
+
     def test_quotes_and_comments(self):
         line = "  return s === ' > ' && x >= 0;\r\n"
         self.assertEqual(len(comparisons(line)), 3)

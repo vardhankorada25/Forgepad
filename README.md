@@ -1,7 +1,17 @@
 # Forgepad
-**0.8 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.9 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
+
+## Repair a single arithmetic operator
+
+For a simple JavaScript or TypeScript line, include "arithmetic operator" in the task and select one line. With native Ollama, Forgepad asks for a replacement operator and checks the resulting code in the script guest. For example, with a trusted index.js and forgepad.test.js in the project:
+
+~~~powershell
+python -m forgepad --root . debug index.js "Fix the arithmetic operator. Return the product." --test js --symbol L3-3
+~~~
+
+See the [SDK example](SDK.md#arithmetic-repair-with-local-ollama) and [six npm repair cases](RESULTS.md).
 
 ## Find code by describing it
 

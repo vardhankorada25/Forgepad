@@ -1,9 +1,9 @@
-# Forgepad Python SDK 0.8
+# Forgepad Python SDK 0.9
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.8.0-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.9.0-py3-none-any.whl
 ~~~
 
 ## Look up a definition or ask a question
@@ -117,6 +117,17 @@ See [WASI.md](WASI.md) for Client.debug with profile="wasi", approve_wasi, optio
 
 
 See [script profiles](SCRIPTS.md) and [test results](RESULTS.md).
+
+## Arithmetic repair with local Ollama
+
+For a simple JavaScript or TypeScript line, use the phrase "arithmetic operator" and a one-line range. Supply a matching forgepad.test.js or forgepad.test.ts and use Client.debug with the corresponding profile. For example, inside a Client session with your own approval callback:
+
+```python
+proposal = client.debug("index.js", "Fix the arithmetic operator. Return the product.",
+                        profile="js", symbol="L3-3", attempts=2, approve_wasi=approve_run)
+```
+
+The model sees the selected expression with one blank and can choose a replacement from +, -, *, / and %. Forgepad excludes the existing operator and failed choices. This path accepts simple spaced expressions up to 220 characters and rejects unsupported lines. It uses a line pattern, so check the surrounding syntax and review the diff. It reports "arithmetic selection" and returns a proposal for separate save approval. External providers and unscoped repairs use ordinary generation.
 
 ## Local comparison selection and telemetry
 
