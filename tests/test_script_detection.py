@@ -7,11 +7,39 @@ from unittest.mock import Mock, patch
 import uuid
 
 from forgepad import Client
-from forgepad.script_detection import pairs
+from forgepad.script_detection import locate, pairs
 from forgepad.scripts import script_validator
 
 
 class ScriptDetection(unittest.TestCase):
+    def test_only_failed_calls_and_actual_lines(self):
+        source = "exports.good = x => x;\n\nexports.bad = (x) => 0;"
+        tests = "// note\ncheck(subject.good(1), 1);\n\ncheck(subject.bad(1), 1);"
+        hit, = locate("js", source, tests, 2, "case 2: expected 1, got 0")
+        self.assertEqual((hit.case, hit.test_line, hit.symbol, hit.line), (2, 4, "bad", 3))
+
+    def test_skip_unreliable_evidence(self):
+        code = "function f() {}\nmodule.exports = f;"
+        check = "check(subject(), 1)"
+        failure = "case 1: expected 1, got 0"
+        for src, suite, count, issue in [
+                (code, check, 1, None), (code, check, 2, failure),
+                (code, check, 1, "case 3: expected a"),
+                (code, check, 0, failure), (code + "\nfunction f() {}", check, 1, failure),
+                (code, "if (x) " + check, 1, failure),
+                (code, check + ";" + check, 2, failure)]:
+            self.assertFalse(locate("js", src, suite, count, issue))
+
+    def test_exported_symbols(self):
+        for ext, code, call, symbol in [
+                ("js", "function f() {}\nmodule.exports = f;", "subject()", "f"),
+                ("js", "module.exports = function(x) {}", "subject(1)", "module.exports"),
+                ("lua", "function m.add(a) end", "subject.add(1)", "add"),
+                ("rb", "def multiple_of?(n)", "0.multiple_of?(0)", "multiple_of?"),
+                ("ts", "export function last<T>(a:T):T;\nexport function last(a:any) {", "subject.last(1)", "last")]:
+            hit, = locate(ext, code, f"check({call}, 1)", 1, "case 1: expected 1, got 0")
+            self.assertEqual(hit.symbol, symbol)
+
     def setUp(self):
         self.base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
         self.root = self.base / "src"
@@ -61,10 +89,10 @@ class ScriptDetection(unittest.TestCase):
     @unittest.skipUnless(os.getenv("FORGEPAD_LIVE_WASI") == "1", "requires script guests")
     def test_mixed_scan(self):
         for ext, code, case in [
-            ("js", "module.exports = 0;", "check(subject, 1);"),
-            ("ts", "export const n: number = 0;", "check(subject.n, 1);"),
-            ("lua", "return 0", "check(subject, 1)"),
-            ("rb", "def value; 0; end", "check(value, 1)")]:
+            ("js", "exports.value = () => 0;", "check(subject.value(), 1);"),
+            ("ts", "export function value(): number {return 0;}", "check(subject.value(), 1);"),
+            ("lua", "local function value() return 0 end\nreturn value", "check(subject(), 1)"),
+            ("rb", "def value; 0; end", "check(value(), 1)")]:
             (self.root / ("b." + ext)).write_text(code)
             (self.root / ("b.test." + ext)).write_text(case)
         allow = Mock(return_value=True)
@@ -75,5 +103,8 @@ class ScriptDetection(unittest.TestCase):
             self.assertEqual(result.checks, 1)
             if result.path == "a.js":
                 self.assertIsNone(result.issue)
+                self.assertFalse(result.findings)
             else:
                 self.assertIn("case 1: expected", result.issue)
+                hit, = result.findings
+                self.assertEqual((hit.symbol, hit.line), ("value", 1))

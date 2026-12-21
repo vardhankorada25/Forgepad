@@ -1,4 +1,18 @@
-# Forgepad 0.10 preview
+# Forgepad 0.10.1 preview
+
+## Function candidates and automatic repair replay
+
+The live script fixture identified the declaration of the direct call in all four failing JS, TS, Ruby and Lua cases. A passing JavaScript control produced no finding. Each fixture is small and synthetic. The candidate is a static hint derived from the failed check. There is no root-cause guarantee.
+
+On a repeat of `python historical_check.py` all four extracted historical functions passed the visible and held-out checks. Qwen2.5-Coder 1.5B supplied the Click patch. The other accepted patches used conversion error handling for Jinja2, URL quoting for Werkzeug and a precision floor for Humanize. These are development replays on known cases. Do not interpret the combined result as model accuracy.
+
+### Pygments package repair
+
+`python palette_check.py` selects Terminal256Formatter._build_color_table from the pinned 2.19.2 package. The local model exhausted its two attempts. A subsequent guided experiment with `python palette_check.py --explicit` supplied the two desired loop sizes, 216 and 24. The new deterministic rule produced one candidate. It passed the visible method test and both package checks after insertion into an in-memory copy of the original library. No model credit is assigned to this guided repair.
+
+The public formatter test checks the palette length and grayscale endpoints. A separate test compares the entire color cube and grayscale ramp. Both failed on 2.19.2 and passed on 2.20.0 before repair. Only these focused checks ran. The method was selected by the benchmark and normalized with the Python AST. The package tests ran inside WASI. Use the same offline wheel cache as release_check.py.
+
+The local Python repair rule requires an explicit instruction like `Use zero-based loop sizes 2 and 6`, two direct loops over literal ranges and a matching actual versus expected size difference. It limits each change in iteration count to four and still requires validation and review. A matching size alone does not establish correctness.
 
 ## Published regressions in five projects
 

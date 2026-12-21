@@ -294,6 +294,9 @@ def main():
                     print(f"{status} {row.path} ({row.test}, {row.checks} checks)")
                     if row.issue:
                         print(row.issue)
+                    for hit in row.findings:
+                        print(f"  case {hit.case} ({row.test}:{hit.test_line}) "
+                              f"calls {hit.symbol} at {row.path}:{hit.line} (candidate)")
                 return int(any(row.issue for row in results))
             from .detection import detect
             if not confirm("Trace one unittest suite in read-only Python WebAssembly?"):

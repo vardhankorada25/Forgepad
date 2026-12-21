@@ -464,12 +464,51 @@ def conversion_retry(source, symbol, task, issue):
     return span.merge("".join(rows))
 
 
+def loop_bounds(span, task, issue):
+    """Require two explicit iteration counts and a matching size assertion."""
+    import re
+    sizes = re.findall(r"\bzero-based loop sizes (\d{1,5}) and (\d{1,5})\b", task)
+    errors = re.findall(r"(?m)^AssertionError: (\d{1,8}) != (\d{1,8})$", issue)
+    if len(sizes) != 1 or len(errors) != 1:
+        return None
+    desired = list(map(int, sizes[0]))
+    actual, expected = map(int, errors[0])
+    loops = [n for n in span.node.body if isinstance(n, ast.For)]
+    if len(loops) != 2 or not all(desired) or actual == expected:
+        return None
+    edits = []
+    delta = 0
+    for loop, size in zip(loops, desired):
+        call = loop.iter
+        if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                and call.func.id == "range" and not call.keywords and len(call.args) in (1, 2)
+                and call.lineno == call.end_lineno
+                and all(isinstance(a, ast.Constant) and type(a.value) is int
+                        and 0 <= a.value <= 100000 for a in call.args)):
+            return None
+        prior = len(range(*(a.value for a in call.args)))
+        if abs(size - prior) > 4:
+            return None
+        delta += size - prior
+        edits.append((call, size))
+    if delta != expected - actual:
+        return None
+    rows = span.body.splitlines(keepends=True)
+    for call, size in edits:
+        index = call.lineno - span.node.lineno
+        row = rows[index].encode()
+        rows[index] = (row[:call.col_offset] + f"range({size})".encode() + row[call.end_col_offset:]).decode()
+    return span.merge("".join(rows)), "explicit loop bounds"
+
+
 def diagnostic_edit(source, symbol, task, issue):
     """Infer a single small edit from a matching task, diagnostic and syntax."""
     import re
     span = Focus(source, symbol)
     changes = []
     task = task.lower()
+    if "zero-based loop sizes" in task:
+        return loop_bounds(span, task, issue)
     if (re.search(r"\b(?:encode|escape|percent-encode)\b", task)
             and re.search(r"\b(?:url|query|uri)\b", task)
             and issue.count("AssertionError:") == 1):

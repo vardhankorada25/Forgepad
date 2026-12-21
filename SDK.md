@@ -1,9 +1,9 @@
-# Forgepad Python SDK 0.10
+# Forgepad Python SDK 0.10.1
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.10.0-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.10.1-py3-none-any.whl
 ~~~
 
 ## Detect script failures
@@ -18,6 +18,8 @@ with Client("./my-project") as client:
     )
     for report in reports:
         print(report.path, report.test, report.checks, report.issue or "passed")
+        for hit in report.findings:
+            print(hit.case, hit.test_line, hit.symbol, hit.line)
 ```
 
 Select one language with `profile="js"`, `"ts"`, `"rb"` or `"lua"`. The scan accepts 1 to 16 pairs. The timeout applies separately to each pair. An issue with zero completed checks indicates an incomplete run. Ambiguous pairing, a missing runtime, timeout, cancellation or a changed snapshot aborts the scan. A module with no paired suite is outside the scan. For a selected source, use `client.debug(report.path, task, profile=report.profile, approve_wasi=...)` with a new approval callback. Review the proposal before saving.

@@ -1,7 +1,13 @@
 # Forgepad
-**0.10 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.1 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
+
+## Progress toward v1.0
+
+`#############-------` **7 of 11 original month-one checklist groups complete (64%)**
+
+Each group counts once. Partial groups get no credit. This tracks the original local release checklist, excluding the later stretch group. Open groups cover clean installation and offline startup, retrieval and provider validation, performance and recovery, and final acceptance and release freeze. See [measured results](RESULTS.md) for individual checks.
 
 ## Check offline dependencies
 
@@ -17,7 +23,7 @@ Exit code 0 means local Ollama lists the model and the required files match thei
 
 Run `python -m forgepad --root ./my-project detect --profile scripts` to discover paired tests. Use `js`, `ts`, `rb` or `lua` instead of `scripts` to scan one language. Each pair runs in a separate WebAssembly guest after one confirmation for the displayed number of suites. No model is used. See [script tests](SCRIPTS.md) for the test format.
 
-Name a test after its module, for example `src/price.js` and `src/price.test.js`. The generic `forgepad.test.js` also works in a folder with one JavaScript source. The scanner reports failing modules and case numbers, plus incomplete runs. It cannot infer missing tests or follow imports between script modules. See [the real release comparisons](RESULTS.md) for measured coverage.
+Name a test after its module, for example `src/price.js` and `src/price.test.js`. The generic `forgepad.test.js` also works in a folder with one JavaScript source. The scanner reports failing modules and case numbers, plus incomplete runs. When a failed check directly calls a recognized function, it also shows the candidate name, declaration line and test line. It cannot infer missing tests or follow imports between script modules. See [the real release comparisons](RESULTS.md) for measured coverage.
 
 ## Detect failures across Python files
 
