@@ -1,3 +1,23 @@
+# Forgepad 0.10.2 preview
+
+## Historical fallback bugs
+
+Run `python fallback_check.py` with the Python WASI runtime and local Qwen2.5-Coder 0.5B. Use `--controls-only` to skip repair. The harness verifies pinned wheel hashes, extracts individual functions, normalizes source through the AST and supplies test doubles. Each older version failed both groups of regression checks and each newer version passed both. Only the visible checks go into the disposable repair workspace. No patch is applied.
+
+| Package | Releases compared | Behavior | Successful proposal |
+| --- | --- | --- | --- |
+| Click | 8.1.0 to 8.1.8 | Handle a missing stream and retain caching | Named assignment guard rule |
+| tqdm | 4.60.0 to 4.67.1 | Return an unpackable pair on missing terminal imports | Existing tuple fallback rule |
+| urllib3 | 2.0.0 to 2.2.3 | Accept x-gzip and preserve other decoder choices | Model selected gzip from three names. Forgepad constructed the edit. |
+
+With a two-attempt cap the baseline passed 0/3. After tuning, two rules passed and the decoder selection failed. The revised decoder prompt passed on its first candidate in a separate rerun. The combined 3/3 reflects development replays on these functions. The model was given the alias mapping in the request. This does not measure independent model accuracy or full package compatibility.
+
+## Retrieval and throttling
+
+Run `python retrieval_check.py` to search Python files from the newer wheels without executing package code. On 12 authored questions, the target file ranked in the top three 11 times. The first definition matched 8 times. Misses were secho, getchar, resolve_command and _get_decoder. These are the same three projects used above.
+
+Three loopback HTTP checks passed for recovery after a 429, repeated 429 responses and excessive retry delays. External account quotas remain untested.
+
 # Forgepad 0.10.1 preview
 
 ## Function candidates and automatic repair replay

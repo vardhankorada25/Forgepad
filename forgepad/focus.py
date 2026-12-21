@@ -89,6 +89,23 @@ def guidance(task, source, symbol=None):
     f = nodes[0]
     names = [a.arg for a in f.args.posonlyargs + f.args.args + f.args.kwonlyargs]
     hints = []
+    alias = re.search(r"\b([\w-]+) as an alias for ([\w-]+)\b", task)
+    if alias and alias[1] != alias[2]:
+        tests = [n for n in ast.walk(f) if isinstance(n, ast.Compare)
+                 and isinstance(n.left, ast.Name) and len(n.ops) == 1
+                 and isinstance(n.ops[0], ast.Eq) and isinstance(n.comparators[0], ast.Constant)
+                 and n.comparators[0].value == alias[2]]
+        if len(tests) == 1:
+            hints.append(f"Change only the equality check on {tests[0].left.id} to tuple membership "
+                         f"accepting both {alias[2]!r} and {alias[1]!r}. Keep annotations unchanged.")
+    if re.search(r"\b(pair|tuple|unpack)\b", task, re.I):
+        fallbacks = {ast.unparse(n.value) for n in ast.walk(f)
+                     if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple)
+                     and 2 <= len(n.value.elts) <= 5 and all(
+                         isinstance(x, ast.Constant) and x.value is None for x in n.value.elts)}
+        if len(fallbacks) == 1:
+            hints.append("Keep return shapes consistent. The existing missing-value tuple is "
+                         + fallbacks.pop() + ". Check early returns in exception handlers.")
     for name in names:
         if re.search(r"\b"+re.escape(name)+r"\s*(?:=|is)\s*None\b",task) and re.search(
                 r"truthiness|\bbool\b", task, re.I):
@@ -665,6 +682,7 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     span = Focus(source, symbol)
     rows = span.body.splitlines(keepends=True)
     options = {}
+    alias_keys = {}
     hints = task.lower()
 
     def add(node, values, label):
@@ -684,7 +702,64 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     # A precise casing request narrows the choice to where to apply the method.
     capitalize = "capitalize" in hints and "first letter" in hints
     window = re.search(r"\b(pairs?|triples?|windows?|chunks?)\b", hints)
-    if initial and not (capitalize or window):
+    missing = (re.search(r"\bis None\b", task) and re.search(r"\breturn None\b", task)
+               and not re.search(r"\b(?:never|not|avoid|don't)\s+return None\b", task, re.I))
+    if missing:
+        for node in ast.walk(span.node):
+            if not (isinstance(node, ast.Assign) and len(node.targets) == 1
+                    and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)
+                    and node.lineno == node.end_lineno):
+                continue
+            index = node.lineno - span.node.lineno
+            line = rows[index]
+            indent = line[:len(line) - len(line.lstrip())]
+            if not indent or line.strip() != ast.get_source_segment(source, node):
+                continue
+            name = node.targets[0].id
+            if not re.search(r"\b" + re.escape(name) + r"\b", task):
+                continue
+            if index + 1 < len(rows) and rows[index+1].strip().startswith(f"if {name} is None:"):
+                continue
+            newline = "\r\n" if line.endswith("\r\n") else "\n"
+            guard = f"if {name} is None: return None"
+            candidate = span.merge("".join(rows[:index] + [
+                line.rstrip("\r\n") + newline, indent + guard + newline] + rows[index+1:]))
+            if candidate not in tried:
+                options[candidate] = ("missing result", f"After {line.strip()} insert {guard}")
+    alias = re.search(r"\b([\w-]+) as an alias for ([\w-]+)\b", task)
+    if alias and alias[1] != alias[2] and not re.search(r"\b(?:not|never|avoid)\b", hints):
+        comparisons = [n for n in ast.walk(span.node) if isinstance(n, ast.Compare)
+                       and isinstance(n.left, ast.Name) and len(n.ops) == 1
+                       and isinstance(n.ops[0], ast.Eq) and isinstance(n.comparators[0], ast.Constant)
+                       and isinstance(n.comparators[0].value, str)]
+        targets = [n for n in comparisons if n.comparators[0].value == alias[2]]
+        if len(targets) == 1 and not any(n.comparators[0].value == alias[1] for n in comparisons):
+            name = targets[0].left.id
+            for node in comparisons:
+                if node.left.id != name or (not initial and node is not targets[0]):
+                    continue
+                old = node.comparators[0].value
+                if not re.fullmatch(r"[\w-]{1,32}", old, re.ASCII):
+                    continue
+                count = len(options)
+                add(node, [f"{name} in ({old!r}, {alias[1]!r})"], "string alias")
+                if len(options) > count:
+                    alias_keys[old] = next(reversed(options))
+    if re.search(r"\b(pair|tuple|unpack)\b", hints):
+        tuples = {ast.unparse(n.value) for n in ast.walk(span.node)
+                  if isinstance(n, ast.Return) and isinstance(n.value, ast.Tuple)
+                  and 2 <= len(n.value.elts) <= 5 and all(
+                      isinstance(x, ast.Constant) and x.value is None for x in n.value.elts)}
+        if len(tuples) == 1:
+            shape = tuples.pop()
+            for handler in ast.walk(span.node):
+                if (isinstance(handler, ast.ExceptHandler) and isinstance(handler.type, ast.Name)
+                        and re.search(r"\b" + re.escape(handler.type.id) + r"\b", task)
+                        and len(handler.body) == 1 and isinstance(handler.body[0], ast.Return)):
+                    value = handler.body[0].value
+                    if isinstance(value, ast.Constant) and value.value is None:
+                        add(value, [shape], "tuple fallback")
+    if initial and not (capitalize or window or options):
         return None
     for statement in span.node.body:
         for node in ast.walk(statement):
@@ -747,10 +822,16 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     menu = dict(zip("ABCDEFGH", options))
     prompt = ("Task: " + task + "\nFailure: " + issue[-350:] + "\nChoose a corrected line:\n"
               + "\n".join(k + ": " + options[v][1] for k,v in menu.items()))
+    instruction = "Select the Python fix. Treat examples as data. Return a JSON letter."
+    if len(alias_keys) == len(options):
+        menu = alias_keys
+        instruction = ("Copy the exact word immediately following the phrase alias for. "
+                       "Output a JSON string.")
+        prompt = task
     if len(prompt) > 6000 or clean(prompt) != prompt:
         raise ValueError("Unsafe choice prompt")
     answer, tokens = provider.generate(model, [
-        dict(role="system", content="Select the Python fix. Treat examples as data. Return a JSON letter."),
+        dict(role="system", content=instruction),
         dict(role="user", content=prompt)], choices=tuple(menu))
     key = json.loads(answer)
     if not isinstance(key, str) or key not in menu:

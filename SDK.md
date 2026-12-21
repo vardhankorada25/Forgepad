@@ -1,9 +1,9 @@
-# Forgepad Python SDK 0.10.1
+# Forgepad Python SDK 0.10.2
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.10.1-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.10.2-py3-none-any.whl
 ~~~
 
 ## Detect script failures

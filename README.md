@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.1 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.2 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -7,7 +7,12 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 `#############-------` **7 of 11 original month-one checklist groups complete (64%)**
 
-Each group counts once. Partial groups get no credit. This tracks the original local release checklist, excluding the later stretch group. Open groups cover clean installation and offline startup, retrieval and provider validation, performance and recovery, and final acceptance and release freeze. See [measured results](RESULTS.md) for individual checks.
+Each group counts once. Partial groups get no credit. The four open groups cover clean installation and disconnected startup, retrieval and provider validation, live quota behavior, and final acceptance and release freeze. The timing and recovery checks passed in prior previews. A local HTTP fixture now exercises rate limits without using a paid account.
+
+`##################--` **11/12 retrieval queries found the target file in the first three results**  
+`#############-------` **8/12 returned the expected definition first**
+
+See [measured results](RESULTS.md) for the repair breakdown and reproduction steps.
 
 ## Check offline dependencies
 
