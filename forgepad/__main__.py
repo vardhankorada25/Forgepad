@@ -128,6 +128,35 @@ def repair(project, provider, args):
     return 0
 
 
+def offline_status(model, profile):
+    """Inspect local dependencies without opening a project or starting inference."""
+    from .wasi import verified_archive, engine_package, ARCHIVES, SCRIPTS, TSC_HASH
+    from http.client import HTTPException
+
+    try:
+        available = model in Provider(retries=0).models()
+        model_status = "installed" if available else "not listed locally"
+    except (OSError, HTTPException, ValueError, KeyError, TypeError, AttributeError):
+        model_status = "cannot read local Ollama model list"
+    problems = []
+    if profile != "cases":
+        try:
+            files = {"rt.whl": engine_package()[1]}
+            files.update(ARCHIVES if profile == "wasi" else [SCRIPTS[profile]])
+            if profile == "ts":
+                files["ts.js"] = TSC_HASH
+            for name, digest in files.items():
+                try:
+                    verified_archive(name, digest)
+                except (OSError, ValueError):
+                    problems.append(name)
+        except RuntimeError:
+            problems.append("unsupported host")
+    return {"model_status": model_status, "profile": profile,
+            "missing_or_invalid": problems,
+            "ready": model_status == "installed" and not problems}
+
+
 def main():
     parser = argparse.ArgumentParser(prog="forgepad")
     parser.add_argument("--root", default=".")
@@ -184,7 +213,15 @@ def main():
     debug.add_argument("--test", choices=("cases","wasi","js","lua","ts","rb","docker"), default="cases")
     sub.add_parser("undo").add_argument("file")
     sub.add_parser("check").add_argument("argv", nargs=argparse.REMAINDER)
+    status = sub.add_parser("offline-status", help="Check local model and runtime files without inference")
+    status.add_argument("--profile", default="wasi", choices=("cases","wasi","js","lua","ts","rb"))
     args = parser.parse_args()
+    if args.action == "offline-status":
+        if args.base is not None or args.remote or args.vault:
+            parser.error("offline-status only uses local Ollama without credentials")
+        result = offline_status(args.model, args.profile)
+        print(json.dumps(result))
+        return 0 if result["ready"] else 1
     provider = Provider(args.base, args.remote, args.retries)
     if args.prices is not None:
         provider.estimate_usd(*args.prices)  # Validate before any network call.

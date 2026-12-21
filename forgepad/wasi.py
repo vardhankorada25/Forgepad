@@ -133,16 +133,21 @@ def runtime_path():
     return Path(os.environ.get("FORGEPAD_WASI", Path(__file__).resolve().parents[1]/"runtime-wasi"))
 
 
+def verified_archive(name, digest):
+    archive = runtime_path()/name
+    if not archive.is_file() or archive.stat().st_size > 25_000_000:
+        raise ValueError("Missing WASI runtime. See WASI.md. No host fallback.")
+    data = archive.read_bytes()
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise ValueError("WASI runtime integrity check failed")
+    return data
+
+
 def unpack(folder, script=None):
     guest = ARCHIVES if not script else dict([SCRIPTS[script]])
     archives = {"rt.whl": engine_package()[1], **guest}
     for name, digest in archives.items():
-        archive = runtime_path()/name
-        if not archive.is_file() or archive.stat().st_size > 25_000_000:
-            raise ValueError("Missing WASI runtime. See WASI.md. No host fallback.")
-        data = archive.read_bytes()
-        if hashlib.sha256(data).hexdigest() != digest:
-            raise ValueError("WASI runtime integrity check failed")
+        data = verified_archive(name, digest)
         if name.endswith(".wasm"):
             (folder/name).write_bytes(data)
             continue

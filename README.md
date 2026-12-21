@@ -3,7 +3,25 @@
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
+## Check offline dependencies
+
+Run `python -m forgepad offline-status` to check the default model and Python WASI files. Select another profile with `--profile cases`, `js`, `lua`, `ts` or `rb`. For example:
+
+```sh
+python -m forgepad --model qwen2.5-coder:0.5b offline-status --profile js
+```
+
+Exit code 0 means local Ollama lists the model and the required files match their pinned hashes. Exit code 1 means a prerequisite is missing or unreadable. The command does not create project history, generate code, download files or change connectivity. Run the functional check below to test inference. Physical offline startup still requires a disconnected machine.
+
 ## Measure local repairs
+
+To compare both installed models on the same six packages, run:
+
+```sh
+python fresh_check.py --model qwen2.5-coder:1.5b --model qwen2.5-coder:0.5b
+```
+
+This downloads six pinned wheels for extraction only. Pass `--cache DIRECTORY` with `name-version.whl` files to avoid downloads. Use `--controls-only` to validate the original and broken functions without inference. Every control runs before scoring. A failed repair returns a nonzero status after both models finish.
 
 Run `python holdout_check.py --controls-only` with the [Python WASI runtime](WASI.md) to check five pinned Python package fixtures. Omit `--controls-only` to run local Qwen2.5-Coder 1.5B with two attempts per case. Use `--model qwen2.5-coder:0.5b` for the smaller model. See [the benchmark and its limitations](RESULTS.md).
 
