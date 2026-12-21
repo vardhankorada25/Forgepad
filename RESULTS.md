@@ -1,5 +1,29 @@
 # Forgepad 0.10 preview
 
+## First run on six additional packages
+
+The two local Qwen2.5-Coder models used identical tasks and a two-attempt limit. We fixed the inputs in fresh_check.py before inference and kept every case in the denominator. The repair code was unchanged from 39c3179. No training or tuning on these six cases took place. They are new to our published repair benchmarks. We cannot establish whether a model saw the upstream source during training.
+
+| Package | Injected bug | 1.5B | 0.5B |
+| --- | --- | --- | --- |
+| textdistance 4.6.3 | Windows one element too long | Model pass | Unchanged |
+| tabulate 0.9.0 | Center separator too wide | Unchanged | Unchanged |
+| pytimeparse 1.1.8 | Reversed fractional time condition | Budget exhausted | Budget exhausted |
+| python-slugify 8.0.4 | Capitalized entire transliteration | Unchanged | Unchanged |
+| urllib3 2.2.3 | Incorrect encoding of double quotes | Model pass | Unchanged |
+| platformdirs 3.11.0 | Wrong downloads directory | Model pass | Model pass |
+
+**1.5B passed 3/6. 0.5B passed 1/6.** These are single-run results on extracted functions with authored defects. They do not estimate reliability on whole repositories or naturally occurring issues. The platformdirs case used an in-memory profile and POSIX path operations. Every original passed both test groups and every mutation failed both. Only visible assertions entered the repair fixture. A fresh WASI guest checked successful proposals against separate assertions. No repair was applied. Unchanged means a structurally unchanged answer was rejected. No successful case used a rule-based fallback.
+
+To repeat the comparison, see [the commands in README](README.md#measure-local-repairs). The two local Ollama model IDs began with d7372fd82851 and 4ff64a7f502a respectively. Python socket access was restricted to the local Ollama endpoint during scoring.
+
+## Local readiness and recovery
+
+* The dependency check passed for cases, WASI Python, JavaScript, Lua, TypeScript and Ruby. It checks file hashes and the local model listing. It cannot verify disconnected startup.
+* The rebuilt wheel passed three independent calculator proposals with Qwen 1.5B and keep_alive=0. Median time was 11.75 seconds during concurrent benchmark activity. The loopback-restricted repair, save, reopen and undo check passed in 14.88 seconds.
+* On Windows we used local builds of versions 0.4 through 0.9 to create six disposable projects and backups. Version 0.10 read the original databases and restored all six archives in separate locations. All twelve paths preserved the note, history entry and saved content, and could undo the edit.
+* The local suite passed 113 tests with seven optional skips. [Code CI](https://github.com/vardhankorada25/Forgepad/actions/runs/50813117031) covers Windows, Linux, macOS and integration checks.
+
 ## Five-project Python repair benchmark
 
 The first evaluation used Qwen2.5-Coder 1.5B on five tasks fixed before the run. The model had up to two attempts per task. Each case uses a function from a hash-checked PyPI wheel with one deliberately injected error. The harness removes docstrings and normalizes syntax. Flask uses an in-memory environment mapping. The other cases use only the function and any required imports. These are small, authored tasks. Some of the packages had appeared in earlier execution checks.
