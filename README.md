@@ -13,6 +13,14 @@ python -m forgepad --model qwen2.5-coder:0.5b offline-status --profile js
 
 Exit code 0 means local Ollama lists the model and the required files match their pinned hashes. Exit code 1 means a prerequisite is missing or unreadable. The command does not create project history, generate code, download files or change connectivity. Run the functional check below to test inference. Physical offline startup still requires a disconnected machine.
 
+## Detect failures across Python files
+
+Run `python -m forgepad --root ./my-project detect` with the [Python WASI runtime](WASI.md) and unittest files under `tests/`. Approve one sandbox run. No target name, model or API key is required. A failing suite returns exit code 1 and shows likely functions with their definition lines and counts of failing and passing tests that called them. Passing tests return 0.
+
+The scan favors the innermost project traceback frame, then functions called by more failing and fewer passing tests. Ties favor earlier calls. Review the evidence before requesting a repair. Code that tests never execute, import failures, decorated functions and setup failures can be missed. A failing test can itself be wrong. Only scan trusted projects. Guest code can influence the evidence.
+
+Run `python detection_check.py` for three pinned package examples. Add `--repair` for a separate local model check against hidden assertions. Use `--cache DIRECTORY` with packaging-24.2.whl, tomli-2.2.1.whl and pyhumps-3.8.0.whl to avoid downloading the fixtures.
+
 ## Multi-file debugging
 
 Run `python multi_check.py --controls-only` with Python WASI to exercise the original and deliberately broken packages. Run `python multi_check.py` to add local model repairs. Use `--cache DIRECTORY` with toolz-1.0.0.whl, boltons-24.0.0.whl and pytimeparse-1.1.8.whl for an offline run. Without a cache the script fetches pinned wheels from PyPI before restricting Python connections to loopback Ollama.

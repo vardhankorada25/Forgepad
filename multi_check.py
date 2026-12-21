@@ -56,10 +56,11 @@ self.assertEqual(timeparse('0:10', granularity='minutes'), 600)""")
 
 def load(case, cache):
     name, version, digest, omit, target, _, (old, new) = case[:7]
+    distribution = "pyhumps" if name == "humps" else name
     if cache:
-        raw = (cache / f"{name}-{version}.whl").read_bytes()
+        raw = (cache / f"{distribution}-{version}.whl").read_bytes()
     else:
-        with urllib.request.urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=25) as response:
+        with urllib.request.urlopen(f"https://pypi.org/pypi/{distribution}/{version}/json", timeout=25) as response:
             data = json.loads(response.read(2_000_000))
         url = next(d["url"] for d in data["urls"] if d["digests"]["sha256"] == digest)
         if not url.startswith("https://files.pythonhosted.org/"):

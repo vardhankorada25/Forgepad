@@ -158,6 +158,14 @@ class Client:
     def estimate_usd(self, input_price, output_price):
         return self._route.estimate_usd(input_price, output_price)
 
+    def detect(self, *, approve_wasi=None, timeout=60, cancelled=None):
+        """Return (test failure or None, ranked findings). No model calls or writes."""
+        from .detection import detect
+        self._check()
+        if not callable(approve_wasi) or approve_wasi(self._project.root, 1) is not True:
+            raise PermissionError("Detection needs approval for one WASI suite")
+        return detect(self._project, timeout, cancelled)
+
     def debug(self, path, task, *, profile="cases", attempts=2, approve_container=None,
               timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None):
         from .sandbox import validator

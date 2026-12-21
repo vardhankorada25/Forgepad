@@ -1,5 +1,19 @@
 # Forgepad 0.10 preview
 
+## Cross-file detection on three fresh packages
+
+The detector ranked the injected fault first in 3/3 cases on the first completed scan of each mutation. All three original package snapshots passed without findings. No file, symbol, repair task or model was supplied to detection. The benchmark checked the first candidate against the known mutation before requesting a repair.
+
+| Package | Python files | First finding | Evidence | Local repair |
+| --- | ---: | --- | --- | --- |
+| Packaging 24.2 | 12 | packaging/utils.py, canonicalize_name | Incorrect casing, assertion | Model pass |
+| Tomli 2.2.1 | 4 | tomli/_parser.py, parse_literal_str | Undefined slice bound, traceback | Model pass |
+| PyHumps 3.8.0 | 2 | humps/main.py, dekebabize | Wrong separator, assertion | Model pass |
+
+Run `python detection_check.py --repair` with Python WASI and local Qwen2.5-Coder 1.5B. The harness uses hash-pinned wheels, excludes four Packaging files and runs two visible tests per package. After detection, a short task describes the intended behavior. Each repair gets up to two attempts. A separate assertion must pass on the original, fail on the mutation and pass on the proposal. The benchmark checks that fixture files remain unchanged.
+
+These are three small, deliberately injected faults in real package code. They are new to this benchmark. They do not measure accuracy on unmodified upstream issues, projects without tests or large repositories. Detection needs tests that exercise the bug. A high rank alone cannot establish the cause.
+
 ## Multi-file package checks
 
 | Package | Python files | Injected change | First 1.5B run | Follow-up |

@@ -179,6 +179,7 @@ def main():
     sub.add_parser("usage")
     sub.add_parser("container-test")
     sub.add_parser("script-test").add_argument("file")
+    sub.add_parser("detect")
     sub.add_parser("wasi-test")
     sub.add_parser("describe")
     sub.add_parser("branch")
@@ -278,6 +279,21 @@ def main():
             issue = validate(project.read(args.file))
             print(issue or "Script passed",validate.summary)
             return int(bool(issue))
+        if args.action == "detect":
+            from .detection import detect
+            if not confirm("Trace one unittest suite in read-only Python WebAssembly?"):
+                return 1
+            issue, findings = detect(project, args.timeout)
+            if not issue:
+                print("WASI tests passed")
+                return 0
+            print(issue)
+            print("Likely failure locations" if findings else "No supported function identified")
+            for item in findings:
+                print(f"{item.path}:{item.line} {item.symbol} "
+                      f"({item.failures} failing, {item.passes} passing)"
+                      + (" traceback" if item.traceback else ""))
+            return 1
         if args.action == "wasi-test":
             from .wasi import wasi_validator
             if not confirm("Run unittest on a read-only snapshot in WebAssembly?"):

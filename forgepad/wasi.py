@@ -183,7 +183,7 @@ def collect(project):
     return files
 
 
-def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None):
+def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None, trace=None):
     import re
     if type(timeout) is not int or not 1 <= timeout <= 600:
         raise ValueError("Timeout must be 1 to 600 seconds")
@@ -202,7 +202,11 @@ def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None):
         env.update(TEMP=str(base), TMP=str(base))
         binary = SCRIPTS[script][0] if script else "python.wasm"
         config = f"SCRIPT={script!r}\nBINARY={binary!r}\n"
-        cmd = [sys.executable, "-I", "-S", "-B", "-c", config+"SUITE="+repr(SUITE)+"\n"+WORKER]
+        harness = SUITE
+        if trace is not None:
+            from .detection import TRACE
+            harness = SUITE.replace("result = unittest.TextTestRunner(verbosity=1).run(suite)", TRACE)
+        cmd = [sys.executable, "-I", "-S", "-B", "-c", config+"SUITE="+repr(harness)+"\n"+WORKER]
         with subprocess.Popen(cmd, cwd=base, env=env, stdin=subprocess.DEVNULL,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE) as p:
             end = time.monotonic()+timeout
@@ -241,6 +245,12 @@ def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None):
         if p.returncode not in (0,1) or errors or not marker:
             detail = clean(errors.decode("utf8", "replace")) or text
             raise RuntimeError("WASI suite did not complete. " + detail[-400:])
+        if trace is not None:
+            prefix, _, payload = text[:marker.start()].rstrip().rpartition("\nFORGEPAD_TRACE ")
+            if not payload or "\n" in payload:
+                raise RuntimeError("Missing execution evidence")
+            trace(payload)
+            text = prefix
         total, skipped = map(int,marker.groups())
         if total <= skipped:
             raise RuntimeError("No active unittest cases ran")

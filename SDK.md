@@ -6,6 +6,24 @@ Use Python 3.11+ from the extracted source folder. Start your trusted local Olla
 python -m pip install --no-index --no-deps .\forgepad-0.10.0-py3-none-any.whl
 ~~~
 
+## Locate a failure without a file name
+
+```python
+from forgepad import Client
+
+def approve(root, runs):
+    return input(f"Run {runs} Python WASI suite(s) for {root}? ") == "yes"
+
+with Client("./my-project") as client:
+    issue, findings = client.detect(approve_wasi=approve, timeout=60)
+    if issue:
+        print(issue)
+        for hit in findings:
+            print(hit.path, hit.line, hit.symbol, hit.failures, hit.passes, hit.traceback)
+```
+
+Detection runs a single sandboxed unittest suite. It never calls a model or saves a patch. An empty tuple with a failure means localization was inconclusive. The scan tracks up to 4,096 unique functions per test and returns up to 32 snapshot-validated candidates within a 3,500-character evidence budget. The line is the function definition. For a selected undecorated top-level function, use `client.debug(hit.path, task, profile="wasi", symbol=hit.symbol, approve_wasi=approve)` and review the returned proposal separately.
+
 ## Look up a definition or ask a question
 
 ~~~python
