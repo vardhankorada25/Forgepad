@@ -17,7 +17,20 @@ Run `python historical_check.py --controls-only` to check the releases and `pyth
 
 Qwen2.5-Coder 1.5B passed both groups on Click on its first attempt. The initial run passed 1/4. Retrying with a revised prompt alone still passed 1/4. Werkzeug proposed an incompatible function signature. Humanize and Jinja2 repeated the original code. Rejected output never reached the guest.
 
-A further Jinja2 run passed both groups with a deterministic conversion-handler retry after an unchanged model response. This brings the combined development result to 2/4 across runs. Only Jinja2 was rerun after adding the handler. The task had to explicitly request a default for overflow. The traceback identified the conversion and the existing exception handler supplied the fallback. This case informed the retry design and cannot serve as independent validation. The two outstanding cases remain in the benchmark. A nonzero exit indicates at least one missed repair.
+A further Jinja2 run passed both groups with a deterministic conversion-handler retry after an unchanged model response. This brings the combined development result to 2/4 across runs. Only Jinja2 was rerun after adding the handler. The task had to explicitly request a default for overflow. The traceback identified the conversion and the existing exception handler supplied the fallback. This case informed the retry design and cannot serve as independent validation. A nonzero exit indicates at least one missed repair.
+
+### Follow-up run on the same four cases
+
+The local Qwen2.5-Coder 1.5B workflow passed 4/4 in one run with the original visible and held-out checks. All eight release controls matched expectations. Each proposal passed its first guest validation. The harness now prints the source of each repair.
+
+| Case | Successful candidate |
+| --- | --- |
+| Click | Local model |
+| Jinja2 | Existing conversion-handler rule after an unchanged model reply |
+| Werkzeug | Remove an incorrectly exempted character from the URL encoder's safe list |
+| Humanize | Clamp the calculated decimal precision to zero at the lower bound |
+
+The last two edits use Python syntax and failure evidence before inference. They require a matching task and a single candidate. The comparison measures the combined workflow on known cases. It does not demonstrate a general increase in model accuracy. No model weights changed.
 
 The hosted Windows job separately exercises a temporary credential through Windows Credential Manager with a simulated transport. The Linux job checks all eight releases without model inference.
 

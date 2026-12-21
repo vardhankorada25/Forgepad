@@ -138,7 +138,7 @@ def run(case, old, fixed, model):
                     raise RuntimeError("Unapproved change")
             passed = bool(proposal and outcomes[0] and not outcomes[-1]
                           and check(proposal.after, private) is None)
-            print(name, "held-out pass", passed, "candidates tested", len(outcomes)-1, flush=True)
+            print(name, client.repair_method, "held-out pass", passed, "candidates tested", len(outcomes)-1, flush=True)
             return passed
     finally:
         shutil.rmtree(base)

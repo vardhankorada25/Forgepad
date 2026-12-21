@@ -220,9 +220,20 @@ class Project:
         if edit:
             blocks = re.findall(r"^"+chr(96)*3+r"[^\n]*\n(.*?)^"+chr(96)*3+r"\s*$",
                                 answer, re.S | re.M)
-            if len(blocks) != 1:
+            if len(blocks) == 1:
+                answer = blocks[0]
+            elif (not blocks and focus and isinstance(focus, Focus)
+                  and getattr(provider, "native", False) is True
+                  and answer.startswith(("def ", "async def ")) and chr(96)*3 not in answer):
+                # Bare local replies must still pass the full function merge below.
+                try:
+                    import ast
+                    ast.parse(answer)
+                except SyntaxError as exc:
+                    from .focus import RejectedFunction
+                    raise RejectedFunction("Malformed function", tokens) from exc
+            else:
                 raise ValueError("Expected one fenced file. Retry with a smaller task.")
-            answer = blocks[0]
             if not answer.strip() or clean(answer) != answer:
                 raise ValueError("Empty output or possible secret")
             if old and "\r\n" in old:

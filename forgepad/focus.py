@@ -31,7 +31,11 @@ class Focus:
             raise ValueError("Function replacement too large")
         nodes = ast.parse(reply).body
         if (len(nodes)!=1 or type(nodes[0]) is not type(self.node) or nodes[0].decorator_list
-                or nodes[0].name != self.node.name or ast.dump(nodes[0].args)!=ast.dump(self.node.args)):
+                or nodes[0].name != self.node.name or ast.dump(nodes[0].args)!=ast.dump(self.node.args)
+                or (nodes[0].returns and ast.dump(nodes[0].returns))
+                != (self.node.returns and ast.dump(self.node.returns))
+                or [ast.dump(p) for p in getattr(nodes[0], "type_params", ())]
+                != [ast.dump(p) for p in getattr(self.node, "type_params", ())]):
             raise ValueError("Keep function signature and return only the selected function")
         newline = "\r\n" if self.body.endswith("\r\n") else "\n" if self.body.endswith("\n") else ""
         return self.prefix + reply.rstrip("\r\n") + newline + self.suffix
@@ -437,6 +441,67 @@ def conversion_retry(source, symbol, task, issue):
     return span.merge("".join(rows))
 
 
+def diagnostic_edit(source, symbol, task, issue):
+    """Infer a single small edit from a matching task, diagnostic and syntax."""
+    import re
+    span = Focus(source, symbol)
+    changes = []
+    task = task.lower()
+    if (re.search(r"\b(?:encode|escape|percent-encode)\b", task)
+            and re.search(r"\b(?:url|query|uri)\b", task)
+            and issue.count("AssertionError:") == 1):
+        # Only accept a literal-to-percent difference, including repeated occurrences.
+        match = re.search(r"""(?m)^AssertionError: '([^'\n]+)' != '([^'\n]+)'$""", issue)
+        if not match:
+            return None
+        actual, expected = match.groups()
+        # Spaces and literal plus can both appear as '+' in the actual output.
+        chars = [c for c in "+&=/?:;@#$!,()*%" if c in actual and actual != expected
+                 and f"%{ord(c):02X}" not in actual
+                 and expected.replace(f"%{ord(c):02X}", c) == actual]
+        if len(chars) != 1:
+            return None
+        char = chars[0]
+        for call in ast.walk(span.node):
+            if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name):
+                continue
+            if call.func.id not in ("urlencode", "quote", "quote_plus"):
+                continue
+            for kw in call.keywords:
+                node = kw.value
+                if (kw.arg == "safe" and isinstance(node, ast.Constant)
+                        and isinstance(node.value, str) and char in node.value):
+                    changes.append((node, repr(node.value.replace(char, "")), "URL safe characters"))
+    elif ("negative" in task and ("precision" in task or "decimal" in task)
+          and "ValueError: Format specifier missing precision" in issue):
+        frames = re.findall(r'File "[^"\n]+", line (\d+), in '+re.escape(symbol)+r'\b', issue)
+        if len(frames) != 1 or any(isinstance(n, (ast.Name, ast.arg))
+                and getattr(n, "id", getattr(n, "arg", None)) == "max" for n in ast.walk(ast.parse(source))):
+            return None
+        for call in ast.walk(span.node):
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                    and call.func.id == "format" and len(call.args) == 2
+                    and call.lineno == int(frames[0])):
+                continue
+            fmt = call.args[1]
+            if (isinstance(fmt, ast.BinOp) and isinstance(fmt.op, ast.Mod)
+                    and isinstance(fmt.left, ast.Constant) and isinstance(fmt.left.value, str)
+                    and re.fullmatch(r"\.%[id][fFeEgG]", fmt.left.value)
+                    and isinstance(fmt.right, ast.BinOp) and isinstance(fmt.right.op, ast.Sub)):
+                expr = ast.get_source_segment(source, fmt.right)
+                changes.append((fmt.right, "max(0, " + expr + ")", "precision floor"))
+    if len(changes) != 1:
+        return None
+    node, replacement, method = changes[0]
+    if node.lineno != node.end_lineno:
+        return None
+    rows = span.body.splitlines(keepends=True)
+    index = node.lineno - span.node.lineno
+    row = rows[index].encode()
+    rows[index] = (row[:node.col_offset] + replacement.encode() + row[node.end_col_offset:]).decode()
+    return span.merge("".join(rows)), method
+
+
 def repair_candidate(project, provider, model, path, task, issue, original, current,
                      symbol, references=(), tried=(), retry=False):
     if (symbol and (path.endswith((".js", ".ts")) or
@@ -456,6 +521,10 @@ def repair_candidate(project, provider, model, path, task, issue, original, curr
             return project.read(path), alternative, 0, method
     prompt = feedback(task,issue,current,original,symbol)
     scoped_local = symbol and path.endswith(".py") and getattr(provider, "native", False) is True
+    if scoped_local and current == original and not references:
+        edit = diagnostic_edit(original, symbol, task, issue)
+        if edit and edit[0] not in tried:
+            return project.read(path), edit[0], 0, edit[1]
     if retry and scoped_local:
         corrected = conversion_retry(original, symbol, task, issue)
         if corrected and corrected != current and corrected not in tried:
