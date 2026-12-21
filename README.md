@@ -13,6 +13,14 @@ python -m forgepad --model qwen2.5-coder:0.5b offline-status --profile js
 
 Exit code 0 means local Ollama lists the model and the required files match their pinned hashes. Exit code 1 means a prerequisite is missing or unreadable. The command does not create project history, generate code, download files or change connectivity. Run the functional check below to test inference. Physical offline startup still requires a disconnected machine.
 
+## Multi-file debugging
+
+Run `python multi_check.py --controls-only` with Python WASI to exercise the original and deliberately broken packages. Run `python multi_check.py` to add local model repairs. Use `--cache DIRECTORY` with toolz-1.0.0.whl, boltons-24.0.0.whl and pytimeparse-1.1.8.whl for an offline run. Without a cache the script fetches pinned wheels from PyPI before restricting Python connections to loopback Ollama.
+
+The benchmark loads filtered package snapshots with multiple Python modules. A task specifies one target file and one function. Forgepad tests a proposed change through the package API and checks that every fixture file remains unchanged. See [the results](RESULTS.md) for coverage limits.
+
+Local Python debugging can narrow an assertion failure to a small set of line edits for casing, window sizes and range bounds. Explicit adjacent group sizes, unambiguous padding and delimiter retries use rules. Candidates must pass the chosen checks before review. A passing example does not guarantee correctness on other inputs.
+
 ## Measure local repairs
 
 To compare both installed models on the same six packages, run:

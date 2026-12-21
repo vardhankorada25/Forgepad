@@ -1,5 +1,30 @@
 # Forgepad 0.10 preview
 
+## Multi-file package checks
+
+| Package | Python files | Injected change | First 1.5B run | Follow-up |
+| --- | ---: | --- | --- | --- |
+| Toolz 1.0.0 | 27 | Incorrect starting offset in take_nth | Model pass | Checked public and curried APIs |
+| Boltons 24.0.0 | 27 | Wrong pairwise group size | Unchanged | Model choice exhausted its budget, then explicit adjacent group size rule passed |
+| pytimeparse 1.1.8 | 4 | Reversed fractional time condition | Delimiter rule pass | 50 active hidden tests including 49 upstream tests |
+
+The first run passed 2/3. All three passed across development runs, one through model generation and two through rules. The pytimeparse mutation also appears below. Each task named the target file and function. These were filtered Python package snapshots with one injected fault, not full repository suites or autonomous localization tests. Three Boltons modules were excluded. Toolz and Boltons each used one visible test and one hidden method with three assertions. Boltons included an OrderedMultiDict consumer.
+
+With multi_check.py, the original passed both suites and the mutation failed both with an assertion for each package. The local SDK ran up to two attempts in Python WASI and the benchmark verified the fixture remained unchanged. Only the visible suite guided repairs.
+
+## Development replays on the six earlier cases
+
+| Package | Qwen2.5-Coder 1.5B | Qwen2.5-Coder 0.5B |
+| --- | --- | --- |
+| textdistance | Model pass | Budget exhausted |
+| tabulate | Padding rule | Padding rule |
+| pytimeparse | Delimiter rule | Delimiter rule |
+| python-slugify | Model line selection | Model line selection |
+| urllib3 | Model pass | Unchanged |
+| platformdirs | Model pass | Model pass |
+
+Before the casing refinement, the smaller model passed 3/6 in a single run. The original scores below were 3/6 and 1/6. After changes, the combined development results were 6/6 and 4/6. Excluding rule-based fixes, model-generated or model-selected passes were 4/6 and 2/6. Both models initially exhausted the budget on slugify before we narrowed the choices to the location of the capitalization edit. The smaller model returned unchanged textdistance code and then failed the range-choice replay. Each replay had its own two-attempt budget. These results combine separate runs during tuning and cannot estimate accuracy on new projects.
+
 ## First run on six additional packages
 
 The two local Qwen2.5-Coder models used identical tasks and a two-attempt limit. We fixed the inputs in fresh_check.py before inference and kept every case in the denominator. The repair code was unchanged from 39c3179. No training or tuning on these six cases took place. They are new to our published repair benchmarks. We cannot establish whether a model saw the upstream source during training.
