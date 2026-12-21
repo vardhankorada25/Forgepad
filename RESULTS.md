@@ -16,7 +16,13 @@ The unmodified functions passed both visible and held-out checks. Every injected
 
 The initial result was **1/5**. The development rerun scored **4/5** with two function replies, one constrained model selection and one rule-based repair. A Flask retry dropped an extra plain import before validating the function against the original signature. No import was added to the source.
 
-A separate follow-up on idna passed the visible and held-out checks. The model had added redundant parentheses. Forgepad now rejects structurally identical Python replies and can try an explicit bit width from the task. This last repair was rule-generated. Only idna was rerun after this change.
+A separate follow-up on idna passed the visible and held-out checks. The model had added redundant parentheses. Forgepad now rejects structurally identical Python replies and can try an explicit bit width from the task. This last repair was rule-generated. The first follow-up reran idna alone.
+
+### Packaged SDK replay
+
+A subsequent run imported the 0.10.0 wheel built from [57c490e](https://github.com/vardhankorada25/Forgepad/commit/57c490e5f5537ef107a56382f088e97bea675da3) and passed **5/5** together using the same cached fixtures and validated controls. Requests and Flask passed with model-generated functions. Qwen selected the flag operator for python-dotenv. Pygments and idna passed with the membership and explicit-width rules respectively. This is regression coverage after development on these tasks. Keep the initial **1/5** as the independent baseline for this set.
+
+[All four hosted jobs](https://github.com/vardhankorada25/Forgepad/actions/runs/50809727124) passed for that code. Local process-restricted startup, repair, reopen and rollback passed in 9.25 seconds. The laptop and Ollama service stayed online. A physically disconnected cold boot remains unverified.
 
 The first evaluation measured previously unused tasks. The misses informed the retry design, so the second score is a development result. Neither score estimates whole-repository repair accuracy. The model weights stayed unchanged.
 
