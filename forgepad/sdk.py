@@ -38,7 +38,12 @@ class Client:
     """One trusted project per context. No shell or automatic writes to source."""
 
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
-                 approve_remote=None, max_requests=1, max_local_requests=None):
+                 approve_remote=None, max_requests=1, max_local_requests=None,
+                 retry_larger_local=False):
+        if type(retry_larger_local) is not bool or (retry_larger_local and (
+                base is not None or model != "qwen2.5-coder:0.5b" or approve_remote is not None)):
+            raise ValueError("Larger retry requires the native local Qwen 0.5B route")
+        self._retry_larger_local = retry_larger_local
         if max_local_requests is not None and (
                 type(max_local_requests) is not int or max_local_requests < 0):
             raise ValueError("Local generation limit must be a nonnegative integer")
@@ -243,6 +248,7 @@ class Client:
         total = 0
         tried = []
         retry = False
+        repair_model = self.model
         for step in range(attempts + 1):
             if not retry:
                 issue = validate(current)
@@ -264,11 +270,16 @@ class Client:
                 raise ValueError("Source changed during debugging")
             try:
                 before,candidate,tokens,self.repair_method = repair_candidate(
-                    self._project,self._route,self.model,path,task,issue,original,current,symbol,tried=tried,retry=retry)
+                    self._project, self._route, repair_model, path, task, issue, original, current,
+                    symbol, tried=tried, retry=retry and repair_model == self.model)
+                if repair_model != self.model:
+                    self.repair_method += " (" + repair_model + ")"
             except RejectedFunction as exc:
                 if not self._route.native or step + 1 >= attempts or retry:
                     raise
                 total += exc.tokens
+                if self._retry_larger_local and symbol and path.endswith(".py"):
+                    repair_model = DEFAULT
                 retry = True
                 continue
             retry = False

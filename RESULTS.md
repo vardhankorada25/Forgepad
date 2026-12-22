@@ -1,3 +1,22 @@
+# Forgepad 0.10.5 preview
+
+## Arithmetic, delimiters and return values
+
+Run `python predicate_check.py --group development` with Python WASI and local Qwen2.5-Coder 0.5B. For the fourth case, run `python predicate_check.py --group transfer` and repeat with `--retry-larger-local` after installing both models. Use `--controls-only` to skip inference or `--cache DIRECTORY` with the eight name-version.whl files pinned in the harness. The original and newer functions failed and passed respectively on both visible and separate held-out assertions. Checks used extracted Python functions in read-only snapshots with a numeric type helper for PyDash. No candidate was saved.
+
+| Historical function | Initial result | Revised result |
+| --- | --- | --- |
+| PyDash call_math_operator 7.0.0 to 8.0.5 | Unchanged | 0.5B chose the missing-value policy for both guards. Zeroes in either position survived. |
+| sqlparse remove_quotes 0.4.2 to 0.5.3 | Unchanged | A membership rule added backticks and preserved unmatched quotes. |
+| Mistune _is_loose_list 3.0.0 to 3.1.3 | Model passed | A boolean fallthrough rule passed with empty inputs, paragraphs and blank lines. |
+| python-slugify add_uppercase_char 6.1.2 to 8.0.4 | 0.5B returned unchanged code | 1.5B passed alone and via the new local retry. The returned list retained its identity and covered every mapping. |
+
+The three development cases improved from 1/3 to 3/3. On the initial transfer check, 0.5B missed the fourth case. We then added the optional model handoff and replayed that case using the same two-attempt limit. The 4/4 total combines separate runs after development. Only two final proposals used inference. These results cannot establish independent model accuracy or whole-project compatibility.
+
+## Offline installation gate
+
+The workflow builds a wheel before offline installation. A separate Linux container starts with networking disabled, a read-only root filesystem and temporary scratch space. `isolation_check.py` uses a fixed simulated generation, the arithmetic validator and separate interpreter processes for repair and undo. Local model tests run separately. A physical cold boot with disconnected Windows networking and the final release freeze remain outstanding.
+
 # Forgepad 0.10.4 preview
 
 ## Function metadata and path protocols

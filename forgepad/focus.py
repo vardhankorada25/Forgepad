@@ -841,6 +841,10 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
             if candidate not in tried:
                 options[candidate] = (label, line.strip())
 
+    from .predicates import predicate_edit
+    predicate = predicate_edit(provider, model, span, task, tried)
+    if predicate:
+        return predicate
     metadata = copy_metadata(provider, model, span, task, tried)
     if metadata:
         return metadata

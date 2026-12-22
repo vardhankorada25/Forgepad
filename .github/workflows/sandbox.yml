@@ -29,7 +29,9 @@ jobs:
           else
             source .ci-venv/bin/activate
           fi
-          python -m pip install --no-deps .
+          python -m pip wheel --no-deps . -w .ci-wheels
+          python -m pip install --no-index --no-deps .ci-wheels/*.whl
+          python -I isolation_check.py
           python -I -c "from forgepad import Client, __version__; print(__version__)"
       - name: Test disposable Windows vault entry with simulated HTTP
         if: runner.os == 'Windows'
@@ -55,6 +57,19 @@ jobs:
           persist-credentials: false
       - run: docker pull python:3.12-slim
       - run: python3 integration_check.py docker
+      - name: Install offline and recover in a fresh interpreter without networking
+        run: |
+          mkdir wheelhouse
+          python3 -m pip wheel --no-deps . -w wheelhouse
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges --user 65534:65534 --pids-limit 64 \
+            --memory 512m --tmpfs /tmp:rw,exec,nosuid,size=192m -e HOME=/tmp \
+            -v "$PWD/wheelhouse:/wheels:ro" -v "$PWD/isolation_check.py:/check.py:ro" \
+            python:3.12-slim sh -ec '
+              python -m venv /tmp/env
+              /tmp/env/bin/python -m pip install --no-index --no-deps /wheels/*.whl
+              /tmp/env/bin/python -I /check.py'
+
       - run: python3 -m pip install --target .ci-browser playwright==1.55.0
       - run: python3 integration_check.py browser
         env:

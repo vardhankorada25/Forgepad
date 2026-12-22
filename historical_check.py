@@ -103,7 +103,7 @@ def suite(symbol, body):
             "    def test_case(self):\n" + textwrap.indent(body, "        ") + "\n")
 
 
-def run(case, old, fixed, model):
+def run(case, old, fixed, model, *, retry_larger_local=False):
     name, _, symbol, _, _, _, task, visible, held = case
     tests = "tests/test_issue.py"
     target = "subject.py"
@@ -118,10 +118,10 @@ def run(case, old, fixed, model):
     print(name, "both release controls passed", flush=True)
     if not model:
         return True
-    return evaluate(case, old, model)
+    return evaluate(case, old, model, retry_larger_local=retry_larger_local)
 
 
-def evaluate(case, old, model):
+def evaluate(case, old, model, *, retry_larger_local=False):
     """Score a repair after the caller validated both controls for this case."""
     name, _, symbol, _, _, _, task, visible, held = case
     target, tests = "subject.py", "tests/test_issue.py"
@@ -134,7 +134,7 @@ def evaluate(case, old, model):
         (root/target).write_bytes(old.encode())
         (root/tests).write_bytes(public.encode())
         outcomes = []
-        with Client(root, model=model, state=base/"state") as client:
+        with Client(root, model=model, state=base/"state", retry_larger_local=retry_larger_local) as client:
             try:
                 proposal = client.debug(target, task, profile="wasi", symbol=symbol,
                     attempts=2, on_check=outcomes.append,

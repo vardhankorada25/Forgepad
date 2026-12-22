@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.4 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.5 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,7 +11,9 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**Repair replay** · Two new Python bugs went from 0/2 to 2/2 with model-selected edits. A previously tested generator bug passed through an existing rule on both runs. These are development results.
+**0.10.5 repair checks** · Three new historical bugs improved from 1/3 to 3/3 with one constrained model choice and two rules. On a fourth case, the 0.5B model missed an early return. The [optional local 1.5B retry](SDK.md) fixed it after the initial miss. These are function-level development checks.
+
+`####################` **4/4 cases passed across the revised runs**, including the opt-in retry. This score is separate from release readiness.
 
 `##################--` **21/24 queries found the target file in the top three**  
 `##############------` **17/24 returned the expected definition first**

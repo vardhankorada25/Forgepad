@@ -24,6 +24,35 @@ class SDKTests(unittest.TestCase):
         self.client = self.enterContext(Client(self.root, state=self.tmp/"state"))
         self.gen = self.enterContext(patch.object(Provider, "generate", return_value=answer("x=1")))
 
+    def test_native_larger_retry(self):
+        from unittest.mock import Mock
+        small = "qwen2.5-coder:0.5b"
+        self.path.write_bytes(b"def inc(x): return x\n")
+        self.gen.side_effect = [answer("def inc(x): return x"), answer("def inc(x): return x+1")]
+        with Client(self.root, model=small, state=self.tmp/"retry", retry_larger_local=True,
+                    max_local_requests=2) as client:
+            proposal = client.repair("a.py", "Increment x", Mock(side_effect=["Expected 2", None]), symbol="inc")
+            self.assertEqual(proposal.tokens, 20)
+            self.assertEqual([c.args[0] for c in self.gen.call_args_list], [small, "qwen2.5-coder:1.5b"])
+            self.assertEqual(client.local_requests_left, 0)
+            self.assertEqual(client.model, small)
+            self.assertIn("1.5b", client.repair_method)
+            self.assertEqual(self.path.read_bytes(), b"def inc(x): return x\n")
+
+    def test_larger_retry_respects_cap_and_route(self):
+        small = "qwen2.5-coder:0.5b"
+        for kw in [dict(model=small, base="http://127.0.0.1:8000/v1"),
+                   dict(model=small, approve_remote=lambda *_: True), dict(model="different")]:
+            with self.assertRaises(ValueError):
+                Client(self.root, retry_larger_local=True, **kw)
+        self.path.write_bytes(b"def inc(x): return x\n")
+        self.gen.return_value = answer("def inc(x): return x")
+        with Client(self.root, model=small, state=self.tmp/"retry", retry_larger_local=True,
+                    max_local_requests=1) as client:
+            with self.assertRaises(PermissionError):
+                client.repair("a.py", "Increment x", lambda _: "Expected 2", symbol="inc")
+            self.gen.assert_called_once()
+
     def test_function_retry_counts_tokens_and_checks(self):
         from unittest.mock import Mock
         self.path.write_bytes(b"def inc(x): return x\n")
