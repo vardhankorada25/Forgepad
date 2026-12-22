@@ -1,4 +1,18 @@
-# Forgepad 0.10.5 preview
+# Forgepad 0.10.6 preview
+
+## Cached counts, tag separators and configured defaults
+
+Run `python fallback_value_check.py` with WASI and local Qwen2.5-Coder 0.5B. Use `--controls-only` for the release comparisons alone or `--cache DIRECTORY` with the six pinned name-version.whl files. The harness extracts individual functions from hash-checked wheels and tests read-only snapshots. It supplies a cached object for PyDash and a settings class for Django. No framework boot or full-project test is implied.
+
+| Function and versions | Before | Revised first candidate |
+| --- | --- | --- |
+| PyDash getargcount 7.0.0 to 8.0.5 | Unchanged | Model chose None-only fallback. A zero count survives. |
+| packaging _normalize_string 23.0 to 25.0 | Unchanged | Model chose spaces. Repeated spaces and tabs are distinguished. |
+| Django trans_null.get_language_from_request 4.2 to 4.2.23 | Failed | Rule used the explicitly requested configuration attribute. Changing the locale changes the result. |
+
+Both visible and separate assertions failed on each older function and passed on its newer counterpart. The first two baseline checks ran together and Django ran separately. All three passed in one revised run without larger-model retry. These cases guided development. The separate assertions stay out of the repair prompt, but this small replay cannot estimate general model accuracy. No proposed edit was written to the fixture.
+
+## 0.10.5 preview
 
 ## Arithmetic, delimiters and return values
 

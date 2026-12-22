@@ -47,7 +47,9 @@ jobs:
           FORGEPAD_LIVE_WASI: '1'
       - name: Check historical release pairs inside WASI
         if: runner.os == 'Linux'
-        run: python historical_check.py --controls-only
+        run: |
+          python historical_check.py --controls-only
+          python fallback_value_check.py --controls-only
   integrations:
     runs-on: ubuntu-latest
     timeout-minutes: 10

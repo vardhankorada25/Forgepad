@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "forgepad"
-version = "0.10.5"
+version = "0.10.6"
 description = "Review-first local coding assistant and Python SDK"
 requires-python = ">=3.11"
 dependencies = []

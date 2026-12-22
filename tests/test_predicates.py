@@ -55,3 +55,42 @@ class Predicates(unittest.TestCase):
         self.assertIn(repr(chr(96)), patch)
         self.assertEqual(cost, 0)
         self.provider.generate.assert_not_called()
+
+    def test_cached_attribute_reads_once(self):
+        code = ("def run(item, limit):\r\n"
+                "    if hasattr(item, 'size'):\r\n"
+                "        return item.size  # count\r\n"
+                "    return 1\r\n")
+        task = "Use limit when cached size is None"
+        patch, cost, _ = self.edit(code, task)
+        self.assertIn("_cached_value = item.size\r\n", patch)
+        self.assertIn("is not None else limit  # count", patch)
+        self.assertEqual(patch.count("item.size"), 1)
+        self.assertEqual(cost, 6)
+        for unsafe in (code.replace("'size'", "'other'"), code.replace("item,", "item, _cached_value,"),
+                       code.replace("item.size", "item.size()")):
+            self.assertIsNone(self.edit(unsafe, task))
+        self.assertIsNone(self.edit(code, task, tried=(patch,)))
+
+    def test_separator_choices(self):
+        code = "def run(x):\n    return x.replace('.', '_').replace('-', '_')\n"
+        task = "Normalize spaces like dots"
+        patch, cost, _ = self.edit(code, task, '"space"')
+        self.assertEqual(patch, code.rstrip() + ".replace(' ', '_')\n")
+        self.assertEqual(cost, 6)
+        self.assertIsNone(self.edit(code, "Normalize spaces and tabs"))
+        self.assertIsNone(self.edit(code.replace("'.', '_'", "'.', '/'"), task))
+        with self.assertRaises(ValueError):
+            self.edit(code, task, '"exec()"')
+
+    def test_config_reference(self):
+        code = "class prefs:\n    NAME = 'a'\n\ndef run(x):\n    return None\n"
+        task = "Return the configured prefs.NAME"
+        patch, cost, _ = self.edit(code, task)
+        self.assertEqual(patch, code.replace("return None", "return prefs.NAME"))
+        self.assertEqual(cost, 0)
+        self.provider.generate.assert_not_called()
+        for bad in (task + " or prefs.OTHER", task.replace("NAME", "OTHER"),
+                    task.replace("prefs", "unknown")):
+            self.assertIsNone(self.edit(code, bad))
+        self.assertIsNone(self.edit(code.replace("run(x)", "run(prefs)"), task))
