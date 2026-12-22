@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.6 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.7 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,9 +11,9 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**0.10.6 repair checks** · Three new historical Python functions went from 0/3 to 3/3 on development replay. Local Qwen2.5-Coder 0.5B chose two edits from bounded menus. A deterministic rule handled the third.
+**0.10.7 repair checks** · The three development cases improved from 0/3 to 3/3. On a separate Babel function, local Qwen2.5-Coder 0.5B selected a passing edit on its first attempt.
 
-`####################` **3/3 passed separate regression tests** · [Reproduction and limitations](RESULTS.md)
+`####################` **4/4 functions passed across two runs** · Two model selections and two rules. [Reproduction and limitations](RESULTS.md)
 
 `##################--` **21/24 queries found the target file in the top three**  
 `##############------` **17/24 returned the expected definition first**

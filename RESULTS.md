@@ -1,4 +1,21 @@
-# Forgepad 0.10.6 preview
+# Forgepad 0.10.7 preview
+
+## Container inputs, call defaults and cache paths
+
+Run `python argument_check.py --group development` and `python argument_check.py --group transfer` with Python WASI and Qwen2.5-Coder 0.5B. Use `--controls-only` for upstream comparisons or `--cache DIRECTORY` with six pinned wheels named package-version.whl. The old functions failed both test sets and their newer counterparts passed both. Only the visible tests were available during repair.
+
+| Extracted function | Baseline | Revised first candidate |
+| --- | --- | --- |
+| attrs optional, 22.2.0 to 25.3.0 | Reply rejected | A rule matched the non-callable tuple error and extended a list guard. |
+| Babel get_date_format, 2.12.1 to 2.17.0 | Reply rejected | Qwen selected the policy covering None and empty text. |
+| Black get_cache_dir, 23.1.0 to 24.10.0 | Reply rejected, including an optional larger-model retry | A rule moved the version component after the path override. |
+| Babel get_day_names, same releases | Reserved for transfer | Qwen chose a passing fallback on its first attempt. |
+
+The first two baseline cases ran together and Black ran separately. The revised development run passed 3/3. A separate 1/1 transfer run used a second function from the same Babel module, so it tests a related pattern within one package. These four checks measure a combination of model choices and deterministic edits. They cannot establish general model accuracy.
+
+Tests run extracted functions in read-only snapshots. Small substitutes stand in for validator composition, locale data, directory lookup and environment variables. The Black fixture uses an in-memory mapping and a pure path, leaving real cache settings untouched. All proposals stayed in memory. Full upstream test suites were outside this evaluation.
+
+## 0.10.6 preview
 
 ## Cached counts, tag separators and configured defaults
 

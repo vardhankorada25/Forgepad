@@ -67,7 +67,7 @@ def fetch(case):
     if not url.startswith("https://files.pythonhosted.org/"):
         raise ValueError("Unexpected download host")
     with urllib.request.urlopen(url, timeout=25) as response:
-        raw = response.read(8500000 if name == "django" else 4000000)
+        raw = response.read({"babel": 10500000, "django": 8500000}.get(name, 4000000))
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Wheel hash mismatch")
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:

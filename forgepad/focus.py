@@ -819,7 +819,13 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     import json
     import re
     from .core import clean
-    if "AssertionError:" not in issue or len(task) > 2000:
+    if len(task) > 2000:
+        return None
+    if "AssertionError:" not in issue:
+        failed = re.findall(r"(?m)^TypeError: '(list|tuple|set|frozenset)' object is not callable$", issue)
+        if len(failed) == 1:
+            from .predicates import predicate_edit
+            return predicate_edit(provider, model, Focus(source, symbol), task, tried, failed_type=failed[0])
         return None
     span = Focus(source, symbol)
     rows = span.body.splitlines(keepends=True)

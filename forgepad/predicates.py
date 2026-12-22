@@ -6,7 +6,43 @@ import re
 from .core import clean
 
 
-def predicate_edit(provider, model, span, task, tried):
+def versioned_path(root, task):
+    """Move versioning past a path override only for a straight-line fallback."""
+    if not (re.search(r"\bversion\b", task, re.I)
+            and re.search(r"\bsubdirector(?:y|ies)\b", task, re.I)
+            and re.search(r"\bboth\b", task, re.I)):
+        return None
+    body = root.body[1:] if ast.get_docstring(root) is not None else root.body
+    if len(body) != 3:
+        return None
+    base, path, tail = body
+    for stmt in (base, path):
+        if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Call)):
+            return None
+    factory, wrap = base.value, path.value
+    if not (len(factory.keywords) == 1 and factory.keywords[0].arg == "version"
+            and isinstance(factory.keywords[0].value, ast.Name)
+            and isinstance(wrap.func, ast.Name) and wrap.func.id == "Path"
+            and len(wrap.args) == 1 and not wrap.keywords
+            and isinstance(tail, ast.Return) and isinstance(tail.value, ast.Name)
+            and tail.value.id == path.targets[0].id):
+        return None
+    lookup = wrap.args[0]
+    if not (isinstance(lookup, ast.Call) and isinstance(lookup.func, ast.Attribute)
+            and lookup.func.attr == "get" and len(lookup.args) == 2 and not lookup.keywords
+            and isinstance(lookup.args[1], ast.Name) and lookup.args[1].id == base.targets[0].id):
+        return None
+    version = factory.keywords[0].value.id
+    if (version in (base.targets[0].id, path.targets[0].id)
+            or not re.search(r"\b" + re.escape(version) + r"\b", task)
+            or sum(isinstance(n, ast.Name) and n.id == version for n in ast.walk(root)) != 1):
+        return None
+    unversioned = ast.Call(func=factory.func, args=factory.args, keywords=[])
+    return [(factory, ast.unparse(unversioned)), (tail.value, f"{tail.value.id} / {version}")]
+
+
+def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
     root = span.node
     if (clean(task) != task or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)
             or any(isinstance(n, (ast.ClassDef, ast.Lambda, ast.AsyncFunctionDef, ast.FunctionDef,
@@ -18,7 +54,7 @@ def predicate_edit(provider, model, span, task, tried):
         menu = {}
         for label, changes in options.items():
             result = rows.copy()
-            for node, value in changes:
+            for node, value in sorted(changes, key=lambda pair: pair[0].col_offset, reverse=True):
                 if node.lineno != node.end_lineno:
                     return None
                 index = node.lineno - root.lineno
@@ -32,8 +68,11 @@ def predicate_edit(provider, model, span, task, tried):
         # A failed first choice does not justify silently choosing a different policy.
         if len(menu) < len(options):
             return None
+        if len(menu) == 1 and "version" in menu:
+            return menu["version"], 0, "versioned path fallback"
         if len(menu) == 1:
-            method = "configuration lookup" if "configuration" in menu else "quote membership guard"
+            method = {"configuration": "configuration lookup", "container": "container type guard"}.get(
+                next(iter(menu)), "quote membership guard")
             return next(iter(menu.values())), 0, method
         answer, tokens = provider.generate(model, [
             dict(role="system", content="Choose one JSON string from the supplied choices."),
@@ -43,6 +82,58 @@ def predicate_edit(provider, model, span, task, tried):
         if not isinstance(key, str) or key not in menu:
             raise ValueError("Invalid predicate choice")
         return menu[key], tokens, "model predicate selection"
+
+    if failed_type:
+        # Only broaden the guard when the failing container and the request agree.
+        types = {"tuple", "list", "set", "frozenset"}
+        params = {arg.arg for arg in root.args.posonlyargs + root.args.args + root.args.kwonlyargs}
+        if (failed_type not in types or re.search(r"\b(?:reject|exclude|disallow)\b", task, re.I)
+                or not re.search(r"\b" + failed_type + r"s?\b", task, re.I)
+                or any(isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store)
+                       and node.id in types | params | {"isinstance"} for node in ast.walk(root))
+                or params & (types | {"isinstance"})):
+            return None
+        hits = []
+        for stmt in root.body:
+            if not isinstance(stmt, ast.If):
+                continue
+            call = stmt.test
+            if (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                    and call.func.id == "isinstance" and not call.keywords and len(call.args) == 2
+                    and isinstance(call.args[0], ast.Name) and call.args[0].id in params
+                    and isinstance(call.args[1], ast.Name) and call.args[1].id in types - {failed_type}
+                    and re.search(r"\b" + call.args[1].id + r"s?\b", task, re.I)):
+                hits.append(call.args[1])
+        if len(hits) != 1:
+            return None
+        original, = hits
+        return select({"container": [(original, f"({original.id}, {failed_type})")]}, "")
+
+    if re.search(r"\bdefault\b", task, re.I) and re.search(r"\bNone\b", task):
+        positional = root.args.posonlyargs + root.args.args
+        pairs = list(zip(positional[len(positional)-len(root.args.defaults):], root.args.defaults))
+        pairs.extend(zip(root.args.kwonlyargs, root.args.kw_defaults))
+        hits = []
+        for arg, default in pairs:
+            if not (isinstance(default, ast.Name) and default.id.isupper()
+                    and re.search(r"\b" + re.escape(arg.arg) + r"\b", task)):
+                continue
+            refs = [n for stmt in root.body for n in ast.walk(stmt)
+                    if isinstance(n, ast.Name) and n.id == arg.arg]
+            if (len(refs) == 1 and isinstance(refs[0].ctx, ast.Load)
+                    and any(isinstance(call, ast.Call) and refs[0] in call.args
+                            for stmt in root.body for call in ast.walk(stmt))
+                    and not any((isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                                 and n.id == default.id) or (isinstance(n, ast.arg) and n.arg == default.id)
+                                for n in ast.walk(root))):
+                hits.append((refs[0], default.id))
+        if len(hits) == 1:
+            ref, fallback = hits[0]
+            name = ref.id
+            return select({
+                "None or empty": [(ref, f"{fallback} if {name} is None or {name} == '' else {name}")],
+                "None only": [(ref, f"{fallback} if {name} is None else {name}")],
+            }, "Which inputs should use the declared default?")
 
     if re.search(r"\b(?:cached|attribute|field)\b", task, re.I) and re.search(r"\bNone\b", task):
         params = {a.arg for a in root.args.args + root.args.posonlyargs + root.args.kwonlyargs}
@@ -75,6 +166,10 @@ def predicate_edit(provider, model, span, task, tried):
                     "None": [(ret, prefix + "_cached_value if _cached_value is not None else " + names[0])],
                     "all falsy values": [(ret, prefix + "_cached_value or " + names[0])],
                 }, "When should the fallback replace the cached value?")
+
+    path_changes = versioned_path(root, task)
+    if path_changes:
+        return select({"version": path_changes}, "")
 
     tail = root.body[-1]
     if isinstance(tail, ast.Return) and isinstance(tail.value, ast.Call):

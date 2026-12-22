@@ -94,3 +94,45 @@ class Predicates(unittest.TestCase):
                     task.replace("prefs", "unknown")):
             self.assertIsNone(self.edit(code, bad))
         self.assertIsNone(self.edit(code.replace("run(x)", "run(prefs)"), task))
+
+    def test_container_guard(self):
+        code = "def run(x):\n    if isinstance(x, list):\n        return all(x)\n    return x()\n"
+        issue = "TypeError: 'tuple' object is not callable"
+        task = "Handle tuples like lists"
+        patch, cost, _ = self.edit(code, task, issue=issue)
+        self.assertEqual(patch, code.replace("x, list", "x, (list, tuple)"))
+        self.assertEqual(cost, 0)
+        self.provider.generate.assert_not_called()
+        for bad in ("Reject tuples like lists", "Handle sets like lists", "Handle tuples"):
+            self.assertIsNone(self.edit(code, bad, issue=issue))
+        self.assertIsNone(self.edit(code, task, issue=issue + "\n" + issue))
+        self.assertIsNone(self.edit(code.replace("run(x)", "run(x, tuple)"), task, issue=issue))
+        self.assertIsNone(self.edit(code, task, issue=issue, tried=(patch,)))
+
+    def test_call_argument(self):
+        code = "def run(*, name=DEFAULT):\r\n    return convert(name)\r\n"
+        task = "Use default for name if None"
+        patch, cost, _ = self.edit(code, task, '"None only"')
+        self.assertIn("convert(DEFAULT if name is None else name)\r\n", patch)
+        self.assertEqual(cost, 6)
+        self.assertIsNone(self.edit(code.replace("convert(name)", "convert(name, name)"), task))
+        self.assertIsNone(self.edit(code.replace("DEFAULT", "get_default()"), task))
+        self.assertIsNone(self.edit(code.replace("name=DEFAULT", "name=DEFAULT, DEFAULT=None"), task))
+        with self.assertRaises(ValueError):
+            self.edit(code, task, '"unknown"')
+
+    def test_versioned_path(self):
+        code = ("def run():\n"
+                "    base = directory('app', version=VERSION)\n"
+                "    path = Path(options.get('folder', base))\n"
+                "    return path\n")
+        task = "Use VERSION as a version subdirectory for both paths"
+        patch, cost, _ = self.edit(code, task)
+        self.assertEqual(patch, code.replace(", version=VERSION", "").replace("return path", "return path / VERSION"))
+        self.assertEqual(cost, 0)
+        self.provider.generate.assert_not_called()
+        for other in ("options.get('folder', other)", "options.pop('folder', base)"):
+            self.assertIsNone(self.edit(code.replace("options.get('folder', base)", other), task))
+        self.assertIsNone(self.edit(code.replace("return path", "return base"), task))
+        self.assertIsNone(self.edit(code, "Avoid " + task))
+        self.assertIsNone(self.edit(code, task, tried=(patch,)))
