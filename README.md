@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.3 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.4 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -7,16 +7,14 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 `#############-------` **7 of 11 original month-one checklist groups complete (64%)**
 
-`###############-----` **8 of 11 with local-only quota acceptance (73%)**
+`################----` **9 of 11 local-only groups complete (82%)**
 
-The second bar substitutes a real local generation cap for the external provider quota requirement. The original checklist stays at 64%. The optional SDK cap stopped a second call before connecting to Ollama. See [SDK usage](SDK.md).
+The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-`####################` **3/3 historical input repairs passed on replay** with one constrained model selection and two rules. The initial score was 0/3. See [test details](RESULTS.md).
+**Repair replay** · Two new Python bugs went from 0/2 to 2/2 with model-selected edits. A previously tested generator bug passed through an existing rule on both runs. These are development results.
 
-Each group counts once. Partial groups get no credit. The four open groups cover clean installation and disconnected startup, retrieval and provider validation, live quota behavior, and final acceptance and release freeze. The timing and recovery checks passed in prior previews. A local HTTP fixture now exercises rate limits without using a paid account.
-
-`##################--` **11/12 retrieval queries found the target file in the first three results**  
-`#############-------` **8/12 returned the expected definition first**
+`##################--` **21/24 queries found the target file in the top three**  
+`##############------` **17/24 returned the expected definition first**
 
 See [measured results](RESULTS.md) for the repair breakdown and reproduction steps.
 

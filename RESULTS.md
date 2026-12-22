@@ -1,3 +1,23 @@
+# Forgepad 0.10.4 preview
+
+## Function metadata and path protocols
+
+Run `python metadata_check.py` with local Qwen2.5-Coder 0.5B and Python WASI. Use `--controls-only` to skip inference. For offline fixture reuse, supply `--cache DIRECTORY` containing the six name-version.whl files pinned by SHA-256 in the script. Old functions failed and newer functions passed both assertion groups. The harness extracts functions, supplies minimal imports and uses a separate test snapshot to evaluate each proposal. No proposed changes were saved.
+
+| Published functions | Baseline | Revised first candidate |
+| --- | --- | --- |
+| Boltons copy_function 21.0.0 to 25.0.0 | Unchanged | Model selected `__kwdefaults__` and preserved mixed defaults and dictionary behavior |
+| Pathspec normalize_file 0.11.0 to 0.12.1 | Invalid signature | Model chose an OS path conversion that passed custom path objects, separators, strings and invalid input |
+| more-itertools split_after 9.0.0 to 10.7.0 | Existing guard passed | Existing guard passed again |
+
+The first two are new regression cases in previously studied projects. The third is a repeat control. These are guided, function-level development scores. The model chose from bounded alternatives built after inspecting the failures. The results cannot predict general repair accuracy or whole-package compatibility.
+
+## Local readiness
+
+Run `python local_validation.py` and `python retrieval_check.py`. The new queries cover 41 Python files across the three newer wheels. Top-three file retrieval scored 10/12. First-definition matches improved from 8/12 to 9/12 after adding an iterator synonym. The Boltons source triggered credential screening and two more-itertools queries targeted a module above the 100 KB read limit. All three count as misses. The earlier set scored 11/12 and 8/12 respectively.
+
+Both Ollama models reported completion support and a 32768-token model context. This describes model metadata, not the active generation window. A synthetic 200-event history reopened with the same bounded eight-entry summary, token totals and full history. [Earlier CI](https://github.com/vardhankorada25/Forgepad/actions/runs/50971757651) covered Linux and a disposable Windows credential with simulated HTTP. External billing remains excluded.
+
 # Forgepad 0.10.3 preview
 
 ## Input handling and local generation limits

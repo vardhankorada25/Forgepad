@@ -55,7 +55,10 @@ def terms(text):
 
 def keywords(task):
     ignored = set("a an is for the i what how in do or this where which only class function method python".split())
-    return set(terms(task)) - ignored
+    tokens = set(terms(task)) - ignored
+    if 'iterate' in tokens:
+        tokens.add('iter')
+    return tokens
 
 
 def relevance(query, identifier):

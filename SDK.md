@@ -1,11 +1,11 @@
-# Forgepad Python SDK 0.10.3
+# Forgepad Python SDK 0.10.4
 
 Use `Client(root, max_local_requests=2)` to limit local generation attempts on a synchronous client. Inspect `client.local_requests_left` for the remaining count. The default is unlimited. Zero disables local generation. Failed attempts count, including failures during model discovery. Once exhausted, the next attempt raises PermissionError before any model connection. Rule-only proposals do not spend attempts. This setting applies to native Ollama and loopback endpoints. External routes retain their separate explicit approval and request limit.
 
 Use Python 3.11+ from the extracted source folder. Start your trusted local Ollama with qwen2.5-coder:1.5b installed. Run **python sdk_check.py** for a disposable repair and undo check. The wheel contains the library, CLI and desktop modules. Scripts and guides live in the source ZIP. To install the wheel manually inside an already activated virtual environment, run the following from its containing directory.
 
 ~~~powershell
-python -m pip install --no-index --no-deps .\forgepad-0.10.3-py3-none-any.whl
+python -m pip install --no-index --no-deps .\forgepad-0.10.4-py3-none-any.whl
 ~~~
 
 ## Detect script failures

@@ -716,6 +716,21 @@ def input_edit(provider, model, span, task, tried):
             options = {"tobytes": f"{indent}if isinstance({name}, memoryview):{nl}"
                        f"{indent}    {name} = {name}.tobytes(){nl}" + line}
             candidates.append((n, options, ""))
+    if re.search(r"\b(?:path-like|pathlike|filesystem path|__fspath__)\b", task, re.I):
+        imported = any(isinstance(stmt, ast.Import) and any(
+            a.name == "os" and not a.asname for a in stmt.names)
+            for stmt in ast.parse(span.prefix).body)
+        shadowed = any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                       and n.id in ("os", "str") for n in ast.walk(root))
+        if imported and not shadowed and not {"os", "str"} & params:
+            for n in ast.walk(root):
+                if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                        and n.func.id == "str" and len(n.args) == 1 and not n.keywords
+                        and isinstance(n.args[0], ast.Name) and n.args[0].id in params
+                        and n.lineno == n.end_lineno):
+                    candidates.append((n.func, {"os.fspath": "os.fspath", "os.fsdecode": "os.fsdecode"},
+                                       "Which os function implements the path protocol directly, "
+                                       "or decodes to text if decoding is requested?"))
     if len(candidates) != 1:
         return None
     node, options, question = candidates[0]
@@ -740,6 +755,63 @@ def input_edit(provider, model, span, task, tried):
     if not isinstance(key, str) or key not in menu:
         raise ValueError("Invalid input conversion")
     return menu[key], tokens, "model input selection"
+
+
+def copy_metadata(provider, model, span, task, tried):
+    """Select one missing attribute on a function clone, never arbitrary model text."""
+    import json
+    import re
+    from .core import clean
+
+    if (clean(task) != task or not re.search(r"\b(defaults?|annotations?|docstrings?)\b", task, re.I)
+            or re.search(r"\b(avoid|never|not|don't|remove|drop)\b", task, re.I)):
+        return None
+    root = span.node
+    end = root.body[-1]
+    if not isinstance(end, ast.Return) or not isinstance(end.value, ast.Name):
+        return None
+    target = end.value.id
+    params = {a.arg for a in root.args.posonlyargs + root.args.args + root.args.kwonlyargs}
+    writes = [n for n in ast.walk(root) if isinstance(n, ast.Name)
+              and n.id == target and isinstance(n.ctx, ast.Store)]
+    if len(writes) != 1 or target in params:
+        return None
+    for stmt in root.body:
+        if not (isinstance(stmt, ast.Assign) and stmt.targets == writes
+                and isinstance(stmt.value, ast.Call)):
+            continue
+        call = stmt.value
+        if ast.unparse(call.func) not in ("types.FunctionType", "FunctionType") or not call.args:
+            continue
+        code = call.args[0]
+        if not (isinstance(code, ast.Attribute) and code.attr == "__code__"
+                and isinstance(code.value, ast.Name) and code.value.id in params):
+            continue
+        lines = span.body.splitlines(keepends=True)
+        i = end.lineno - root.lineno
+        indent = lines[i][:end.col_offset]
+        if not indent.isspace():
+            return None
+        nl = "\r\n" if lines[i].endswith("\r\n") else "\n"
+        menu = {}
+        for attr in ("__kwdefaults__", "__annotations__", "__doc__", "__defaults__"):
+            if attr in span.body:
+                continue
+            insert = f"{indent}{target}.{attr} = {code.value.id}.{attr}{nl}"
+            patch = span.merge("".join(lines[:i] + [insert] + lines[i:]))
+            if patch not in tried:
+                menu[attr] = patch
+        if not menu:
+            return None
+        reply, tokens = provider.generate(model, [
+            dict(role="system", content="Pick the Python function attribute requested. Return a JSON string."),
+            dict(role="user", content=task + "\nChoices: " + ", ".join(menu))],
+            choices=tuple(menu))
+        key = json.loads(reply)
+        if not isinstance(key, str) or key not in menu:
+            raise ValueError("Invalid function attribute")
+        return menu[key], tokens, "model metadata selection"
+    return None
 
 
 def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initial=False):
@@ -769,6 +841,9 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
             if candidate not in tried:
                 options[candidate] = (label, line.strip())
 
+    metadata = copy_metadata(provider, model, span, task, tried)
+    if metadata:
+        return metadata
     conversion = input_edit(provider, model, span, task, tried)
     if conversion:
         return conversion
