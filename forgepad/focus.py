@@ -822,6 +822,9 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     if len(task) > 2000:
         return None
     if "AssertionError:" not in issue:
+        if "OSError:" in issue:
+            from .predicates import errno_guard
+            return errno_guard(Focus(source, symbol), task, issue, tried)
         failed = re.findall(r"(?m)^TypeError: '(list|tuple|set|frozenset)' object is not callable$", issue)
         if len(failed) == 1:
             from .predicates import predicate_edit
@@ -847,7 +850,10 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
             if candidate not in tried:
                 options[candidate] = (label, line.strip())
 
-    from .predicates import predicate_edit
+    from .predicates import predicate_edit, trailing_pair
+    pair = trailing_pair(span, task, issue, tried)
+    if pair:
+        return pair
     predicate = predicate_edit(provider, model, span, task, tried)
     if predicate:
         return predicate

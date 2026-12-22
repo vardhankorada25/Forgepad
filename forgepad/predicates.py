@@ -1,5 +1,6 @@
 """Small assertion repairs for native Python function debugging."""
 import ast
+import errno
 import json
 import re
 
@@ -40,6 +41,85 @@ def versioned_path(root, task):
         return None
     unversioned = ast.Call(func=factory.func, args=factory.args, keywords=[])
     return [(factory, ast.unparse(unversioned)), (tail.value, f"{tail.value.id} / {version}")]
+
+
+def trailing_pair(span, task, issue, tried):
+    """Only duplicate a single final delimiter when the assertion shows exactly that change."""
+    hints = re.findall(r"\bdouble a single trailing (backslash|slash|colon)\b", task.lower())
+    if (len(hints) != 1 or clean(task) != task or issue.count("AssertionError:") != 1
+            or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)):
+        return None
+    char = {"backslash": "\\", "slash": "/", "colon": ":"}[hints[0]]
+    match = re.search(r"(?m)^AssertionError: ('[^'\n]{1,128}') != ('[^'\n]{1,128}')$", issue)
+    if not match:
+        return None
+    try:
+        actual, expected = map(ast.literal_eval, match.groups())
+    except (SyntaxError, ValueError):
+        return None
+    if (not actual.endswith(char) or actual.endswith(char * 2) or expected != actual + char):
+        return None
+    root = span.node
+    tail = root.body[-1]
+    if (not isinstance(root.returns, ast.Name) or root.returns.id != "str"
+            or not isinstance(tail, ast.Return) or not isinstance(tail.value, ast.Name)
+            or tail.lineno != tail.end_lineno):
+        return None
+    name = tail.value.id
+    if not any(a.arg == name and isinstance(a.annotation, ast.Name) and a.annotation.id == "str"
+               for a in root.args.args + root.args.posonlyargs):
+        return None
+    rows = span.body.splitlines(keepends=True)
+    index = tail.lineno - root.lineno
+    if rows[index].strip() != f"return {name}":
+        return None
+    expr = (f"{name} + {char!r} if {name}.endswith({char!r}) "
+            f"and not {name}.endswith({char * 2!r}) else {name}")
+    rows[index] = rows[index].replace("return " + name, "return " + expr)
+    patch = span.merge("".join(rows))
+    if patch not in tried:
+        return patch, 0, "single trailing delimiter"
+
+
+def errno_guard(span, task, issue, tried):
+    """Extend one explicit errno comparison when the failing call names the new code."""
+    pairs = re.findall(r"\b(?:Treat|Handle) (E[A-Z0-9]+) like (E[A-Z0-9]+)\b", task)
+    if (len(pairs) != 1 or clean(task) != task
+            or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)
+            or len(re.findall(r"(?m)^OSError: \[Errno \d+\]", issue)) != 1):
+        return None
+    new, old = pairs[0]
+    if (new == old or not isinstance(getattr(errno, new, None), int)
+            or set(re.findall(r"\bE[A-Z0-9]+\b", task)) != {new, old}
+            or not re.search(r"\berrno\." + new + r"\b", issue)):
+        return None
+    hits = []
+    for stmt in span.node.body:
+        if not isinstance(stmt, ast.Try):
+            continue
+        for handler in stmt.handlers:
+            if (not isinstance(handler.type, ast.Name) or handler.type.id != "OSError"
+                    or not handler.name or len(handler.body) != 2):
+                continue
+            guard, tail = handler.body
+            if (isinstance(guard, ast.If) and not guard.orelse and len(guard.body) == 1
+                    and isinstance(guard.body[0], ast.Return)
+                    and isinstance(tail, ast.Raise) and tail.exc is None
+                    and ast.unparse(guard.test) == f"{handler.name}.errno == errno.{old}"):
+                hits.append((guard.test, handler.name))
+    if len(hits) != 1:
+        return None
+    node, name = hits[0]
+    if node.lineno != node.end_lineno:
+        return None
+    rows = span.body.splitlines(keepends=True)
+    index = node.lineno - span.node.lineno
+    line = rows[index].encode()
+    expr = f"{name}.errno in (errno.{old}, errno.{new})"
+    rows[index] = (line[:node.col_offset] + expr.encode() + line[node.end_col_offset:]).decode()
+    patch = span.merge("".join(rows))
+    if patch not in tried:
+        return patch, 0, "OS error guard"
 
 
 def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
@@ -108,6 +188,25 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
             return None
         original, = hits
         return select({"container": [(original, f"({original.id}, {failed_type})")]}, "")
+
+    if (len(set(re.findall(r"\b(?:negative|positive)\b", task.lower()))) == 1
+            and re.search(r"\bzero\b", task, re.I)
+            and not re.search(r"\b(?:reject|raise|exclude)\b", task, re.I)):
+        numeric = {a.arg for a in root.args.args + root.args.posonlyargs + root.args.kwonlyargs
+                   if isinstance(a.annotation, ast.Name) and a.annotation.id == "int"}
+        numeric.difference_update(n.id for n in ast.walk(root)
+                                  if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store))
+        guards = [s.test for s in root.body if isinstance(s, ast.If) and not s.orelse
+                  and isinstance(s.test, ast.UnaryOp) and isinstance(s.test.op, ast.Not)
+                  and isinstance(s.test.operand, ast.Name) and s.test.operand.id in numeric
+                  and len(s.body) == 1 and isinstance(s.body[0], ast.Return)
+                  and isinstance(s.body[0].value, ast.Constant)]
+        if len(guards) == 1:
+            guard, = guards
+            name = guard.operand.id
+            return select({"negative": [(guard, f"{name} <= 0")],
+                           "positive": [(guard, f"{name} >= 0")]},
+                          f"Zero already triggers the early return. Which other sign of {name} does the request mention?")
 
     if re.search(r"\bdefault\b", task, re.I) and re.search(r"\bNone\b", task):
         positional = root.args.posonlyargs + root.args.args

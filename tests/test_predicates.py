@@ -136,3 +136,59 @@ class Predicates(unittest.TestCase):
         self.assertIsNone(self.edit(code.replace("return path", "return base"), task))
         self.assertIsNone(self.edit(code, "Avoid " + task))
         self.assertIsNone(self.edit(code, task, tried=(patch,)))
+
+    def test_integer_boundary(self):
+        code = "def run(limit: int):\n    if not limit: return 0\n    return limit\n"
+        task = "Return 0 for zero and negative limits"
+        choice = '"negative"'
+        patch, cost, _ = self.edit(code, task, choice)
+        self.assertEqual(patch, code.replace("not limit", "limit <= 0"))
+        self.assertEqual(cost, 6)
+        self.assertIsNone(self.edit(code, task, choice, tried=(patch,)))
+        self.assertIsNone(self.edit(code, task + " and positive limits"))
+        self.assertEqual(self.edit(code, task.replace("negative", "positive"), '"positive"')[0],
+                         code.replace("not limit", "limit >= 0"))
+        for other in (code.replace(": int", ": str"), code.replace("if", "limit = 4\n    if"),
+                      code.replace("return limit", "if not limit: return 1")):
+            self.assertIsNone(self.edit(other, task))
+            self.provider.generate.assert_not_called()
+
+    def test_os_error_evidence(self):
+        code = """def run():
+    try:
+        make()
+    except OSError as err:
+        if err.errno == errno.EPERM:
+            return False
+        raise
+"""
+        task = "Handle EACCES like EPERM"
+        issue = "    make(errno.EACCES)\nOSError: [Errno 2] denied"
+        patch, cost, _ = self.edit(code, task, issue=issue)
+        self.assertEqual(patch, code.replace("== errno.EPERM", "in (errno.EPERM, errno.EACCES)"))
+        self.assertEqual(cost, 0)
+        self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(code, task, issue=issue, tried=(patch,)))
+        for source, request, error in (
+                (code, task, issue.replace("EACCES", "EIO")),
+                (code, "Never " + task, issue),
+                (code, task, issue + "\n" + issue),
+                (code.replace("err.errno", "other.errno"), task, issue),
+                (code.replace("raise", "return True"), task, issue)):
+            self.assertIsNone(self.edit(source, request, issue=error))
+
+    def test_single_delimiter(self):
+        code = "def run(value: str) -> str:\r\n    return value\r\n"
+        task = "Double a single trailing slash"
+        issue = "AssertionError: 'abc/' != 'abc//'"
+        patch, cost, _ = self.edit(code, task, issue=issue)
+        self.assertIn("value.endswith('/') and not value.endswith('//')", patch)
+        self.assertTrue(patch.endswith("else value\r\n"))
+        self.assertEqual(cost, 0)
+        self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(code, task, issue=issue, tried=(patch,)))
+        for error in [issue.replace("abc//", "xyz//"), issue.replace("/", ":"),
+                      "AssertionError: 'a//' != 'a///'", issue + "\n" + issue]:
+            self.assertIsNone(self.edit(code, task, issue=error))
+        self.assertIsNone(self.edit(code, "Avoid " + task, issue=issue))
+        self.assertIsNone(self.edit(code.replace("-> str", "-> bytes"), task, issue=issue))

@@ -1,6 +1,22 @@
-# Forgepad 0.10.7 preview
+# Forgepad 0.10.8 preview
 
-## Container inputs, call defaults and cache paths
+## Width limits, directory creation and markup
+
+| Extracted function | Before the targeted change | First candidate after the change |
+| --- | --- | --- |
+| Rich set_cell_size, 12.0.0 to 14.1.0 | 0.10.7 returned no change | Qwen2.5-Coder 0.5B selected the negative side of a zero boundary. |
+| pytest try_makedirs, 7.4.0 to 8.4.1 | 0.10.7 rejected a reply that failed the function contract | A rule extended the existing errno comparison and preserved the re-raise. |
+| Rich escape, same releases | A separate trial after the first two changes rejected unchanged replies from 0.5B and 1.5B | A rule doubled a single trailing delimiter after matching the observed assertion. |
+
+Run `python guard_check.py --group development` for the first two functions and `python guard_check.py --group markup` for the third. Use local Ollama and the Python WASI runtime. Add `--controls-only` to omit generation or `--cache DIRECTORY` to supply the four pinned package-version.whl files. The harness checks the wheel digests before extracting the functions.
+
+The first pair improved from 0/2 to 2/2 together. The initial width prompt still failed. Asking for the sign alone worked. The markup trial scored 0/1 before tuning and 1/1 on replay. All three cases informed implementation. These results measure development regressions and cannot estimate performance on unseen projects or raw model accuracy.
+
+For each case both visible and held-out tests failed on the older function and passed on the newer function. The SDK saw only the visible tests. Each successful proposal passed both sets in separate disposable WASI snapshots, leaving the source unchanged. The width fixture counts ASCII as one cell and the tested wide character as two. It stops stalled searches after 40 measurements. The directory fixture simulates filesystem errors. The markup fixture uses the extracted regular expression and helper. No full package suites were run.
+
+## 0.10.7 preview
+
+### Container inputs, call defaults and cache paths
 
 Run `python argument_check.py --group development` and `python argument_check.py --group transfer` with Python WASI and Qwen2.5-Coder 0.5B. Use `--controls-only` for upstream comparisons or `--cache DIRECTORY` with six pinned wheels named package-version.whl. The old functions failed both test sets and their newer counterparts passed both. Only the visible tests were available during repair.
 
@@ -124,13 +140,13 @@ The local Python repair rule requires an explicit instruction like `Use zero-bas
 
 Each failing release reproduced a documented behavior and its upstream fix passed the same test. No mutations, AI inference or proposed fixes were used. The tests are short independent reproductions, one per project.
 
-| Project and upstream report | Affected → fixed | Files in each snapshot | Behavior checked |
+| Project and upstream report | Affected â†’ fixed | Files in each snapshot | Behavior checked |
 | --- | --- | --- | --- |
-| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 → 2.20.0 | 338 → 339 | Terminal palette had 254 entries instead of 256 |
-| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 → 3.8.1 | 33 | Code span containing a closing tag lost its content |
-| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 → 0.5.5 | 21 | Transaction block collapsed four statements into one |
-| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 → 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
-| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 → 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
+| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 â†’ 2.20.0 | 338 â†’ 339 | Terminal palette had 254 entries instead of 256 |
+| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 â†’ 3.8.1 | 33 | Code span containing a closing tag lost its content |
+| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 â†’ 0.5.5 | 21 | Transaction block collapsed four statements into one |
+| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 â†’ 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
+| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 â†’ 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
 
 Run `python release_check.py` with Python WASI and QuickJS installed. The benchmark fetches public fixtures from PyPI and npm. For offline use, pass `--cache DIRECTORY` containing the exact pinned wheels named `name-version.whl` in lowercase and the two minified bundles named `dayjs-version.js`. SHA-256 pins cover each wheel and each JavaScript bundle.
 

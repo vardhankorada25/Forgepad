@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.7 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.8 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,9 +11,9 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**0.10.7 repair checks** · The three development cases improved from 0/3 to 3/3. On a separate Babel function, local Qwen2.5-Coder 0.5B selected a passing edit on its first attempt.
+**0.10.8 repair checks** · Forgepad improved from 0/2 to 2/2 on the Rich width and pytest directory cases. A third case, Rich markup, failed on both local models before a targeted rule was added.
 
-`####################` **4/4 functions passed across two runs** · Two model selections and two rules. [Reproduction and limitations](RESULTS.md)
+`####################` **3/3 development cases passed on replay across two runs** · One Qwen2.5-Coder 0.5B selection and two rule-based repairs. [Test details and limitations](RESULTS.md)
 
 `##################--` **21/24 queries found the target file in the top three**  
 `##############------` **17/24 returned the expected definition first**
@@ -144,4 +144,4 @@ Use --ref other.py after an ask or edit task for extra context. Use --attempts 1
 
 **Trust boundary** Only open trusted projects. The separate manual check command runs on the host with your permissions and network access. Never run generated commands without reading them. History and file snapshots live in plaintext outside the project. Avoid secrets. Always keep independent backups.
 
-[Contributing](CONTRIBUTING.md) · [License](LICENSE)
+[Contributing](CONTRIBUTING.md) Â· [License](LICENSE)
