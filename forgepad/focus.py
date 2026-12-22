@@ -672,6 +672,76 @@ def membership_retry(source, symbol, issue):
     return span.merge("".join(rows))
 
 
+def input_edit(provider, model, span, task, tried):
+    """Choose a single bounded input conversion for a local assertion failure."""
+    import json
+    import re
+    from .core import clean
+
+    if clean(task) != task or re.search(r"\b(?:avoid|never|not|don't|reject)\b", task, re.I):
+        return None
+    root = span.node
+    params = {arg.arg for arg in root.args.args + root.args.posonlyargs + root.args.kwonlyargs}
+    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+           and n is not root for n in ast.walk(root)):
+        return None
+    rows = span.body.splitlines(keepends=True)
+    candidates = []
+    if (re.search(r"\b(?:ascii|utf[- ]?(?:8|16|32))\b", task, re.I)
+            and re.search(r"\b(?:byte length|length in bytes|byte count)\b", task, re.I)):
+        for n in ast.walk(root):
+            if (isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id == "len"
+                    and len(n.args) == 1 and not n.keywords and isinstance(n.args[0], ast.Name)
+                    and n.args[0].id in params and n.lineno == n.end_lineno):
+                name = n.args[0].id
+                options = {codec: f"{name}.encode({codec!r}) if isinstance({name}, str) else {name}"
+                           for codec in ("ascii", "utf-8", "utf-16", "utf-32")}
+                candidates.append((n.args[0], options, "Which text encoding is requested?"))
+    if re.search(r"\bmemoryview\b", task, re.I) and "memoryview" not in span.body:
+        for n in ast.walk(root):
+            if not (isinstance(n, ast.If) and isinstance(n.test, ast.Call)
+                    and isinstance(n.test.func, ast.Name) and n.test.func.id == "isinstance"
+                    and len(n.test.args) == 2 and isinstance(n.test.args[0], ast.Name)
+                    and n.test.args[0].id in params and isinstance(n.test.args[1], ast.Tuple)
+                    and any(isinstance(t, ast.Name) and t.id == "bytes" for t in n.test.args[1].elts)
+                    and n.lineno == n.test.end_lineno):
+                continue
+            name = n.test.args[0].id
+            index = n.lineno - root.lineno
+            line = rows[index]
+            indent = line[:len(line)-len(line.lstrip())]
+            if not indent or not line.strip().startswith("if "):
+                continue
+            nl = "\r\n" if line.endswith("\r\n") else "\n"
+            options = {"tobytes": f"{indent}if isinstance({name}, memoryview):{nl}"
+                       f"{indent}    {name} = {name}.tobytes(){nl}" + line}
+            candidates.append((n, options, ""))
+    if len(candidates) != 1:
+        return None
+    node, options, question = candidates[0]
+    i = node.lineno - root.lineno
+    menu = {}
+    for key, value in options.items():
+        if not isinstance(node, ast.If):
+            line = rows[i].encode()
+            value = (line[:node.col_offset] + value.encode() + line[node.end_col_offset:]).decode()
+        patch = span.merge("".join(rows[:i] + [value] + rows[i+1:]))
+        if patch not in tried:
+            menu[key] = patch
+    if not menu:
+        return None
+    if len(menu) == 1:
+        return next(iter(menu.values())), 0, "input conversion retry"
+    reply, tokens = provider.generate(model, [
+        dict(role="system", content="Answer with one JSON string from the choices."),
+        dict(role="user", content=task + "\n" + question + "\n" + ", ".join(menu))],
+        choices=tuple(menu))
+    key = json.loads(reply)
+    if not isinstance(key, str) or key not in menu:
+        raise ValueError("Invalid input conversion")
+    return menu[key], tokens, "model input selection"
+
+
 def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initial=False):
     """Rank narrowly scoped alternatives for a local Python assertion failure."""
     import json
@@ -699,6 +769,22 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
             if candidate not in tried:
                 options[candidate] = (label, line.strip())
 
+    conversion = input_edit(provider, model, span, task, tried)
+    if conversion:
+        return conversion
+    if (re.search(r"\b(?:ignore|skip|omit)\b", hints)
+            and re.search(r"\bunnamed (?:keys?|keywords?)\b", hints)
+            and not re.search(r"\b(?:not|never|don't)\b", hints)):
+        for comp in ast.walk(span.node):
+            if not (isinstance(comp, ast.DictComp) and len(comp.generators) == 1
+                    and isinstance(comp.key, ast.Attribute) and isinstance(comp.key.value, ast.Name)):
+                continue
+            gen = comp.generators[0]
+            if (isinstance(gen.target, ast.Name) and gen.target.id == comp.key.value.id
+                    and not gen.ifs and isinstance(gen.iter, ast.Attribute)
+                    and gen.iter.attr == "keywords" and comp.key.attr == "arg"):
+                add(gen.iter, [ast.unparse(gen.iter) + " if " + ast.unparse(comp.key) + " is not None"],
+                    "unnamed keyword")
     # A precise casing request narrows the choice to where to apply the method.
     capitalize = "capitalize" in hints and "first letter" in hints
     window = re.search(r"\b(pairs?|triples?|windows?|chunks?)\b", hints)

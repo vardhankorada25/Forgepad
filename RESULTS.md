@@ -1,3 +1,19 @@
+# Forgepad 0.10.3 preview
+
+## Input handling and local generation limits
+
+Run `python boundary_check.py` with Qwen2.5-Coder 0.5B and Python WASI. Use `--controls-only` to omit inference. The harness checks six pinned wheel hashes, extracts individual functions using the AST and supplies minimal dependencies. It gives Forgepad two attempts per case. Separate assertions run against the proposed source outside the repair workspace. The old and new functions respectively failed and passed both test groups.
+
+| Function | Versions | Result on final replay |
+| --- | --- | --- |
+| Requests super_len | 2.31.0 to 2.32.5 | Model chose UTF-8 for a text-only conversion. Checked multibyte characters, bytes and stream position with the urllib3 2.x configuration. |
+| idna decode | 3.3 to 3.10 | A rule normalized memoryview to bytes before the existing decoder. Checked slices, invalid ASCII and trailing dots with a stub label handler. |
+| Flask find_app_by_string | 2.3.0 to 3.0.3 | A rule filtered unnamed AST keyword entries. Checked explicit arguments and invalid literals with a stub factory. |
+
+The baseline returned two unchanged functions and one rejected signature. The first revision passed 2/3. After removing incompatible memoryview alternatives, all three passed on their first candidate in one run. These cases were used during tuning. Only one final proposal used inference. This is a function-level development replay, not an independent estimate of model accuracy.
+
+Run `python local_limit_check.py` with local Ollama. One request completed and the next raised PermissionError without another socket connection. This covers local exhaustion. The 73% local progress view counts this alongside prior repeated timing and recovery tests. The original 64% view still requires live vendor quota evidence. No vendor account was used.
+
 # Forgepad 0.10.2 preview
 
 ## Historical fallback bugs

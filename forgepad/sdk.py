@@ -19,7 +19,13 @@ class Proposal:
 
 
 class _Route(Provider):
+    local_remaining = None
+
     def generate(self, model, messages, *, choices=None):
+        if not self.remote and self.local_remaining is not None:
+            if self.local_remaining <= 0:
+                raise PermissionError("Local generation limit reached")
+            self.local_remaining -= 1
         if self.remote and (self.calls_left <= 0 or
                 self.consent(self.base, model, tuple(m["content"] for m in messages)) is not True):
             raise PermissionError("Remote budget exhausted or request declined")
@@ -32,11 +38,17 @@ class Client:
     """One trusted project per context. No shell or automatic writes to source."""
 
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
-                 approve_remote=None, max_requests=1):
+                 approve_remote=None, max_requests=1, max_local_requests=None):
+        if max_local_requests is not None and (
+                type(max_local_requests) is not int or max_local_requests < 0):
+            raise ValueError("Local generation limit must be a nonnegative integer")
         if type(max_requests) is not int or not 1 <= max_requests <= 10:
             raise ValueError("Request limit must be 1 to 10")
         self.repair_method = None
         self._route = _Route(base, remote=callable(approve_remote), retries=0)
+        if max_local_requests is not None and self._route.remote:
+            raise ValueError("Use max_requests for external endpoints")
+        self._route.local_remaining = max_local_requests
         self._route.consent = approve_remote
         self._route.calls_left = max_requests
         self.model = model
@@ -44,6 +56,11 @@ class Client:
         self._pending = None
         self._verify = None
         self._closed = False
+
+    @property
+    def local_requests_left(self):
+        """Remaining local generation attempts, or None for no local cap."""
+        return self._route.local_remaining
 
     def __enter__(self):
         self._check()
