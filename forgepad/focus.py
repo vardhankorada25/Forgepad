@@ -854,7 +854,7 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     pair = trailing_pair(span, task, issue, tried)
     if pair:
         return pair
-    predicate = predicate_edit(provider, model, span, task, tried)
+    predicate = predicate_edit(provider, model, span, task, tried, issue=issue)
     if predicate:
         return predicate
     metadata = copy_metadata(provider, model, span, task, tried)

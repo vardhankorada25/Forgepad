@@ -192,3 +192,42 @@ class Predicates(unittest.TestCase):
             self.assertIsNone(self.edit(code, task, issue=error))
         self.assertIsNone(self.edit(code, "Avoid " + task, issue=issue))
         self.assertIsNone(self.edit(code.replace("-> str", "-> bytes"), task, issue=issue))
+
+    def test_named_object_fallback(self):
+        source = "def run(obj):\r\n    return obj.__class__.__name__\r\n"
+        task = "Prefer instance attribute __name__ with class fallback when missing"
+        patch, tokens, _ = self.edit(source, task, '"missing"')
+        self.assertEqual(tokens, 6)
+        self.assertEqual(patch, source.replace("obj.__class__.__name__",
+                         "getattr(obj, '__name__', obj.__class__.__name__)"))
+        self.assertIsNone(self.edit(source, task, tried=(patch,)))
+        self.provider.generate.assert_not_called()
+        for other in (source.replace("obj):", "obj, getattr):"),
+                      source.replace("__class__", "other"),
+                      source.replace("return", "obj = None\n    return"),
+                      source.replace("obj.__class__", "other.__class__")):
+            self.assertIsNone(self.edit(other, task))
+        self.assertIsNone(self.edit(source, "Never " + task))
+        self.assertIsNone(self.edit(source, task.replace("__name__", "__qualname__")))
+        with self.assertRaises(ValueError):
+            self.edit(source, task, '"eval()"')
+
+    def test_scheme_key_requires_matching_assertion(self):
+        source = """def run(host, table):
+    table[f'http://*{host}'] = None
+    return table
+"""
+        task = "Keep explicit scheme keys and preserve wildcard prefixes for domains"
+        issue = "AssertionError: {'http://*https://x.test': None} != {'https://x.test': None}"
+        patch, tokens, _ = self.edit(source, task, issue=issue)
+        self.assertIn("table[host if '://' in host else f'http://*{host}']", patch)
+        self.assertNotIn("x.test", patch)
+        self.assertEqual(tokens, 0)
+        self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(source, task, tried=(patch,), issue=issue))
+        for error in (issue.replace("http://*", "all://*"), issue.replace("x.test", "z.test", 1),
+                      issue.replace("https://", "")):
+            self.assertIsNone(self.edit(source, task, issue=error))
+        for code in (source.replace("{host}", "{host!r}"), source.replace("{host}", "{host.name}"),
+                     source.replace("return table", "table[f'http://*{other}'] = None")):
+            self.assertIsNone(self.edit(code, task, issue=issue))

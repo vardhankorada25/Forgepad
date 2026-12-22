@@ -1,6 +1,22 @@
-# Forgepad 0.10.8 preview
+# Forgepad 0.10.9 preview
 
-## Width limits, directory creation and markup
+## Object attributes, path conversion and URL keys
+
+Run `python protocol_check.py` with Python WASI and local Qwen2.5-Coder 0.5B. Add `--controls-only` to compare the upstream versions without a model or `--cache DIRECTORY` for six SHA-256 checked wheels named package-version.whl.
+
+| Function and versions | 0.10.8 | 0.10.9 |
+| --- | --- | --- |
+| Starlette get_name, 0.27.0 to 0.47.2 | Unchanged reply rejected | Qwen chose fallback only for a missing name. A separate check preserved an empty name. |
+| pytest absolutepath, 7.4.0 to 8.4.1 | Passed | Existing Qwen path conversion still passed when display text differed from the filesystem path. |
+| HTTPX get_environment_proxies, 0.24.1 to 0.28.1 | Unchanged reply rejected | A deterministic edit kept an explicit URL intact after the assertion showed an extra wildcard prefix. |
+
+The baseline ran the first pair together and HTTPX separately. The revised run passed all three on the first candidate. Only Starlette required a new model selection. The pytest check was already passing. Treat 3/3 as a development regression result. These tests cannot estimate general model accuracy.
+
+Both visible and held-out assertions failed on each older function and passed on the corresponding newer function. Only the visible assertions were available to the repair loop. Each candidate ran in a disposable WASI snapshot and the harness checked that the source and tests stayed unchanged. These are extracted functions with small callable and path fixtures and a simulated proxy mapping. No real proxy settings or upstream package installations were needed.
+
+## 0.10.8 preview
+
+### Width limits, directory creation and markup
 
 | Extracted function | Before the targeted change | First candidate after the change |
 | --- | --- | --- |
@@ -140,13 +156,13 @@ The local Python repair rule requires an explicit instruction like `Use zero-bas
 
 Each failing release reproduced a documented behavior and its upstream fix passed the same test. No mutations, AI inference or proposed fixes were used. The tests are short independent reproductions, one per project.
 
-| Project and upstream report | Affected â†’ fixed | Files in each snapshot | Behavior checked |
+| Project and upstream report | Affected → fixed | Files in each snapshot | Behavior checked |
 | --- | --- | --- | --- |
-| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 â†’ 2.20.0 | 338 â†’ 339 | Terminal palette had 254 entries instead of 256 |
-| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 â†’ 3.8.1 | 33 | Code span containing a closing tag lost its content |
-| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 â†’ 0.5.5 | 21 | Transaction block collapsed four statements into one |
-| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 â†’ 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
-| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 â†’ 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
+| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 → 2.20.0 | 338 → 339 | Terminal palette had 254 entries instead of 256 |
+| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 → 3.8.1 | 33 | Code span containing a closing tag lost its content |
+| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 → 0.5.5 | 21 | Transaction block collapsed four statements into one |
+| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 → 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
+| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 → 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
 
 Run `python release_check.py` with Python WASI and QuickJS installed. The benchmark fetches public fixtures from PyPI and npm. For offline use, pass `--cache DIRECTORY` containing the exact pinned wheels named `name-version.whl` in lowercase and the two minified bundles named `dayjs-version.js`. SHA-256 pins cover each wheel and each JavaScript bundle.
 

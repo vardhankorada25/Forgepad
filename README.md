@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.8 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
+**0.10.9 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,9 +11,10 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**0.10.8 repair checks** · Forgepad improved from 0/2 to 2/2 on the Rich width and pytest directory cases. A third case, Rich markup, failed on both local models before a targeted rule was added.
+**0.10.9 repair checks** · Three historical function tests from Starlette, pytest and HTTPX ran in the Python WASI sandbox.
 
-`####################` **3/3 development cases passed on replay across two runs** · One Qwen2.5-Coder 0.5B selection and two rule-based repairs. [Test details and limitations](RESULTS.md)
+`#######-------------` **1/3 passed before changes**  
+`####################` **3/3 passed after changes** · Two local Qwen selections and one rule. [Test details and limitations](RESULTS.md)
 
 `##################--` **21/24 queries found the target file in the top three**  
 `##############------` **17/24 returned the expected definition first**
@@ -65,6 +66,8 @@ This downloads six pinned wheels for extraction only. Pass `--cache DIRECTORY` w
 Run `python holdout_check.py --controls-only` with the [Python WASI runtime](WASI.md) to check five pinned Python package fixtures. Omit `--controls-only` to run local Qwen2.5-Coder 1.5B with two attempts per case. Use `--model qwen2.5-coder:0.5b` for the smaller model. See [the benchmark and its limitations](RESULTS.md).
 
 For a startup and rollback check without disconnecting your computer, run `python offline_test.py` with Ollama already running and the default model installed. The test restricts Python socket events to the local model endpoint before importing Forgepad. It verifies saved content, closes and reopens the project, checks the undo record and restores the original file. The socket hook covers the Python process. The Ollama service and OS remain online.
+
+On Windows, run `& '.\Verify offline.cmd' --batch` in PowerShell for both CLI and SDK checks without a pause. The default double-click mode pauses at the end. Both allow the computer to remain online. The optional `--disconnected` mode checks Windows network availability before and after the tests and returns 2 if an active network is reported or the check is unavailable. Test failures return 1. A successful run returns 0. The script never changes network settings. Two observations cannot establish continuous isolation or prove that the system started offline.
 
 ## What happens during review
 
@@ -144,4 +147,4 @@ Use --ref other.py after an ask or edit task for extra context. Use --attempts 1
 
 **Trust boundary** Only open trusted projects. The separate manual check command runs on the host with your permissions and network access. Never run generated commands without reading them. History and file snapshots live in plaintext outside the project. Avoid secrets. Always keep independent backups.
 
-[Contributing](CONTRIBUTING.md) Â· [License](LICENSE)
+[Contributing](CONTRIBUTING.md) · [License](LICENSE)

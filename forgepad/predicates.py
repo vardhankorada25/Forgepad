@@ -122,7 +122,56 @@ def errno_guard(span, task, issue, tried):
         return patch, 0, "OS error guard"
 
 
-def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
+def attribute_options(root, task):
+    """Extend a final class attribute fallback without changing earlier return paths."""
+    if not (re.search(r"\b(?:instance|object)\b", task, re.I)
+            and re.search(r"\b(?:missing|absent|empty)\b", task, re.I)):
+        return None
+    tail = root.body[-1]
+    if not isinstance(tail, ast.Return) or not isinstance(tail.value, ast.Attribute):
+        return None
+    attr = tail.value
+    owner = attr.value
+    params = {a.arg for a in root.args.args + root.args.posonlyargs + root.args.kwonlyargs}
+    if (not isinstance(owner, ast.Attribute) or owner.attr != "__class__"
+            or not isinstance(owner.value, ast.Name) or owner.value.id not in params
+            or "getattr" in params or attr.attr not in ("__name__", "__qualname__", "__module__")
+            or not re.search(r"\b" + attr.attr + r"\b", task)
+            or any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                   and n.id in (owner.value.id, "getattr") for n in ast.walk(root))):
+        return None
+    fallback = ast.unparse(attr)
+    lookup = f"getattr({owner.value.id}, {attr.attr!r}, {fallback})"
+    return {"missing": [(attr, lookup)], "empty": [(attr, f"{lookup} or {fallback}")]}
+
+
+def qualified_key(root, task, issue):
+    """Preserve qualified keys only when the failing diff shows a duplicated scheme."""
+    if not all(re.search(pattern, task, re.I) for pattern in (
+            r"\b(?:preserve|keep)\b", r"\bscheme\b", r"\bkeys?\b", r"\bwildcard\b")):
+        return None
+    hits = []
+    for node in ast.walk(root):
+        if not (isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Store)
+                and isinstance(node.value, ast.Name) and isinstance(node.slice, ast.JoinedStr)
+                and len(node.slice.values) == 2):
+            continue
+        prefix, field = node.slice.values
+        if not (isinstance(prefix, ast.Constant) and isinstance(prefix.value, str)
+                and re.fullmatch(r"[a-z]+://\*", prefix.value)
+                and isinstance(field, ast.FormattedValue) and field.conversion == -1
+                and field.format_spec is None and isinstance(field.value, ast.Name)):
+            continue
+        # The assertion supplies evidence only. Never insert its text into source.
+        pattern = (r"(?m)^AssertionError: \{'" + re.escape(prefix.value)
+                   + r"([a-z]+://[^'\s]+)': None\} != \{'\1': None\}$")
+        if re.search(pattern, issue):
+            name = field.value.id
+            hits.append((node.slice, f"{name} if '://' in {name} else {ast.unparse(node.slice)}"))
+    return hits if len(hits) == 1 else None
+
+
+def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issue=""):
     root = span.node
     if (clean(task) != task or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)
             or any(isinstance(n, (ast.ClassDef, ast.Lambda, ast.AsyncFunctionDef, ast.FunctionDef,
@@ -151,7 +200,8 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
         if len(menu) == 1 and "version" in menu:
             return menu["version"], 0, "versioned path fallback"
         if len(menu) == 1:
-            method = {"configuration": "configuration lookup", "container": "container type guard"}.get(
+            method = {"configuration": "configuration lookup", "container": "container type guard",
+                      "qualified": "qualified key guard"}.get(
                 next(iter(menu)), "quote membership guard")
             return next(iter(menu.values())), 0, method
         answer, tokens = provider.generate(model, [
@@ -188,6 +238,13 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None):
             return None
         original, = hits
         return select({"container": [(original, f"({original.id}, {failed_type})")]}, "")
+
+    attributes = attribute_options(root, task)
+    if attributes:
+        return select(attributes, "Use the fallback only for missing attributes, or also for empty values?")
+    keys = qualified_key(root, task, issue)
+    if keys:
+        return select({"qualified": keys}, "")
 
     if (len(set(re.findall(r"\b(?:negative|positive)\b", task.lower()))) == 1
             and re.search(r"\bzero\b", task, re.I)
