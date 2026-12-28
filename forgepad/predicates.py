@@ -7,6 +7,80 @@ import re
 from .core import clean
 
 
+def regex_edit(provider, model, span, task, issue):
+    """Offer a bounded edit to one literal regular expression on assertion evidence."""
+    hint = task.lower()
+    if not re.search(r"\b(?:newlines?|line breaks?|preceded)\b", hint):
+        return None
+    if (clean(task) != task or clean(span.body) != span.body
+            or re.search(r"\b(?:not|never|avoid|don't|without)\b", hint)
+            or not re.search(r"(?m)^AssertionError:", issue)):
+        return None
+    root = span.node
+    module = ast.parse(span.prefix + span.body + span.suffix)
+    if not any(isinstance(node, ast.Import) and any(
+            alias.name == "re" and not alias.asname for alias in node.names)
+            for node in module.body):
+        return None
+    nodes = list(ast.walk(root))
+    if any(isinstance(n, (ast.Lambda, ast.ClassDef, ast.Import, ast.ImportFrom))
+           or (n is not root and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+           or (isinstance(n, ast.arg) and n.arg == "re")
+           or (isinstance(n, ast.Name) and n.id == "re" and isinstance(n.ctx, ast.Store))
+           for n in nodes):
+        return None
+    calls = [n for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+             and isinstance(n.func.value, ast.Name) and n.func.value.id == "re"
+             and n.func.attr in {"match", "search", "fullmatch", "findall", "finditer", "compile"}]
+    if len(calls) != 1:
+        return None
+    call = calls[0]
+    if (call.keywords or len(call.args) != (1 if call.func.attr == "compile" else 2)
+            or call.lineno != call.end_lineno or not isinstance(call.args[0], ast.Constant)
+            or not isinstance(call.args[0].value, str)):
+        return None
+    pattern = call.args[0].value
+    rows = span.body.splitlines(keepends=True)
+    i = call.lineno - root.lineno
+    row = rows[i].encode()
+    if (re.search(r"\b(?:newlines?|line breaks?)\b", hint)
+            and re.search(r"\b(?:including|preserve|keep|across)\b", hint)
+            and re.search(r"(?<!\\)\.[*+]", pattern) and "\\n" in issue):
+        if row[call.args[-1].end_col_offset:call.end_col_offset].strip() != b")":
+            return None
+        start = end = call.end_col_offset - 1
+        edit = b", re.DOTALL"
+        label = "DOTALL"
+        reason = "DOTALL lets a wildcard consume newline characters."
+    elif (call.func.attr == "search" and "start" in hint and "preceded" in hint
+          and "backslash" in hint and "underscore" in hint
+          and re.search(r"(?m)^AssertionError: False is not true$", issue)
+          and re.fullmatch(r"\[\^\\\\\]\[[a-zA-Z0-9]+\]", pattern)):
+        start, end = call.args[0].col_offset, call.args[0].end_col_offset
+        edit = ('r"' + r"(?<![_\\])" + pattern[5:] + '"').encode()
+        label = "before"
+    else:
+        return None
+    rows[i] = (row[:start] + edit + row[end:]).decode()
+    if label == "before":
+        prompt = (task + "\nWhere are the excluded characters relative to the match? "
+                  "Return before, after, or unknown.")
+        choices = ("before", "after", "unknown")
+    else:
+        prompt = (task + "\nOriginal: " + row.decode().strip() + "\n" + reason
+                  + "\nProposed: " + rows[i].strip()
+                  + "\nChoose " + label + " if the edit satisfies the request, otherwise abstain.")
+        choices = (label, "abstain")
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=prompt)], choices=choices)
+    if json.loads(answer) != label:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined regex edit", tokens)
+    return span.merge("".join(rows)), tokens, "model regex edit"
+
+
+
 def reverse_scan(body, task, issue, lines, start, nl):
     """Keep the first match when a reverse search overwrites its accumulator."""
     if (not re.search(r"\b(?:nearest|most recent|closest)\b", task, re.I)

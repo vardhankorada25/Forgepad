@@ -834,8 +834,10 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     if len(task) > 2000:
         return None
     if initial and not tried and "AssertionError:" in issue:
-        from .predicates import boundary_edit
-        choice = boundary_edit(provider, model, Focus(source, symbol), task, issue)
+        from .predicates import boundary_edit, regex_edit
+        span = Focus(source, symbol)
+        choice = (boundary_edit(provider, model, span, task, issue)
+                  or regex_edit(provider, model, span, task, issue))
         if choice:
             return choice
     if initial and "AttributeError:" in issue:

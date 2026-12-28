@@ -57,6 +57,7 @@ jobs:
           python empty_check.py --controls-only
           python module_check.py --controls-only
           python package_check.py --controls-only
+          python large_check.py --controls-only
   integrations:
     runs-on: ubuntu-latest
     timeout-minutes: 10

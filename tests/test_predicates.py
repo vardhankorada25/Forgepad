@@ -19,6 +19,34 @@ class Predicates(unittest.TestCase):
         self.provider.generate.return_value = answer, 6
         return targeted_retry(self.provider, "tiny", code, "run", task, issue, tried, initial=True)
 
+    def test_regex_newlines(self):
+        source = 'import re\r\ndef run(s):\r\n    return re.match(r"(.*)", s)\r\n'
+        task = "Keep newlines in the result"
+        issue = r"AssertionError: 'a' != 'a\nb'"
+        patch, cost, _ = self.edit(source, task, '"DOTALL"', issue=issue)
+        self.assertEqual(patch, source.replace(', s)', ', s, re.DOTALL)'))
+        self.assertEqual(cost, 6)
+        for other in [source.replace("import re", ""), source.replace("run(s)", "run(s, re)"),
+                      source.replace(", s)", ", s, re.I)"), source.replace(".*", "a*"),
+                      source.replace(", s)", ", s,)"), source.replace("re.match", "lib.match")]:
+            self.assertIsNone(self.edit(other, task, issue=issue))
+            self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(source, task, issue="AssertionError: wrong"))
+        self.provider.generate.assert_not_called()
+
+    def test_regex_prefix(self):
+        source = 'import re\ndef run(s):\n    return re.search(r"[^\\\\][abc]", s) is not None\n'
+        task = "Allow start of string unless preceded by backslash or underscore"
+        issue = "AssertionError: False is not true"
+        patch, _, _ = self.edit(source, task, '"before"', issue=issue)
+        self.assertEqual(patch, source.replace(r"[^\\]", r"(?<![_\\])"))
+        for answer in ['"unknown"', '"after"', '"arbitrary"']:
+            with self.assertRaisesRegex(ValueError, "declined"):
+                self.edit(source, task, answer, issue=issue)
+        for other in [task.replace("backslash", "space"), "Do not " + task]:
+            self.assertIsNone(self.edit(source, other, issue=issue))
+            self.provider.generate.assert_not_called()
+
     def test_reverse_scan(self):
         source = ("def run(items):\r\n    found = None\r\n"
                   "    for value in reversed(items):\r\n        if value:\r\n"
