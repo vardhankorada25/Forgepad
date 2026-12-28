@@ -102,6 +102,47 @@ class SDKTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.client.apply(proposal, approve=lambda _: True)
 
+    def test_qualified_async_method_and_refresh(self):
+        self.path.write_text("class Writer:\n    def run(self): pass")
+        src = self.root / "z.py"
+        src.write_text("class Reader:\n    async def run(self): pass")
+        self.assertEqual(self.client.locate("pkg.Reader.run()"), ("run", "z.py:2"))
+        src.write_text("class Reader:\n    async def process(self): pass")
+        self.assertEqual(self.client.locate("Reader.process"), ("process", "z.py:2"))
+        self.gen.assert_not_called()
+
+    def test_signature_names_only(self):
+        self.path.write_text("class Other:\n    def run(self, bad): pass\n"
+                             "class Reader:\n    def run(self, a: int, /, *rest, second='sample', **kw):\n"
+                             "        return hidden()")
+        self.gen.return_value = ('"second"', 4)
+        q = "In Reader.run, what is the parameter before kw? Name only"
+        self.assertEqual(self.client.ask_project(q), ("second", "a.py:4"))
+        self.assertEqual(self.gen.call_args.kwargs["choices"],
+                         ("self", "a", "rest", "second", "kw", "unknown"))
+        content = self.gen.call_args.args[1][-1]["content"]
+        for word in ("bad", "sample", "hidden", "int"):
+            self.assertNotIn(word, content)
+        self.gen.return_value = ('"bogus"', 4)
+        with self.assertRaisesRegex(ValueError, "Invalid parameter"):
+            self.client.ask_project(q)
+
+    def test_check_adjacent_name_and_boundaries(self):
+        self.path.write_text("class Example:\n    def run(self, key, *, value): pass")
+        self.gen.return_value = ('"value"', 4)
+        for query, expected in [("before value", "key"), ("after value", "unknown"),
+                                ("before self", "unknown"), ("after missing", "unknown"),
+                                ("immediately after key", "value")]:
+            q = f"In Example.run, what is the parameter {query}? Identifier only"
+            self.assertEqual(self.client.ask_project(q), (expected, "a.py:2"))
+
+    def test_unknown_owner_avoids_guessing_parameter(self):
+        self.path.write_text("class Other:\n    def run(self, bad): pass")
+        q = "In Missing.run, what is the first parameter after self? Identifier only"
+        with self.assertRaisesRegex(ValueError, "No matching clean"):
+            self.client.ask_project(q)
+        self.gen.assert_not_called()
+
     def test_locate_returns_spelling_without_model(self):
         self.path.write_text("def iterTreeEntries(): pass")
         (self.root/"test_example.py").write_text("def test_iter_tree_entries(): pass")

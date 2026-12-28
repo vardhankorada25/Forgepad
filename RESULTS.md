@@ -1,3 +1,30 @@
+# Forgepad 0.10.12 preview
+
+## Class-qualified Python lookups on larger packages
+
+| Wheel (Python files staged) | Location before | Location after | Answer + location before | Answer + location after |
+| --- | --- | --- | --- | --- |
+| Django 4.2.23 (871) | 0/6 | 6/6 | 0/3 | 3/3 |
+| Sphinx 8.2.3 (207) | 1/6 | 6/6 | 0/3 | 3/3 |
+| SymPy 1.14.0 (1,532) | 1/6 | 6/6 | 0/3 | 3/3 |
+| Total (2,610) | 2/18 | 18/18 | 0/9 | 9/9 |
+
+Each project has three bare Class.method lookups and three questions asking for the first parameter after self. A hit requires the exact file and method definition line, checked against the parsed source. The nine questions also require the exact identifier after stripping whitespace and surrounding backticks. The model was local Qwen2.5-Coder 0.5B in both runs. The comparison measures the combined effect of retrieval, signature extraction and constrained generation. A wrong location fails even when the model guesses the name correctly.
+
+The nine correct names were measured before adding the final declaration-order check. On four additional development questions using only the Django base cache, mail message and paginator files, the model scored 2/4. It missed the parameter before timeout in BaseCache.set and the absence of a parameter after version in BaseCache.delete. It correctly answered after filename in EmailMessage.attach and after number in Paginator.get_elided_page_range. Replaying with deterministic verification scored 4/4. The final SDK can correct model output, so rerunning the benchmark measures the combined system.
+
+For example, Paginator.page previously led to the sitemap module. The new result points to django/core/paginator.py line 70 and the model answered number. The final pair of identifiers in a dotted reference now selects the class and method before the model sees the signature.
+
+These are targeted development cases with one repeated question format. They do not measure general coding or repair accuracy. Each wheel was staged separately, without imports or execution. The usual path, size and sensitive content filters apply. No upstream package test suites ran in this check.
+
+### Reproduce locally
+
+Download the three universal wheels from PyPI and place copies in a cache directory using the filenames django-4.2.23.whl, sphinx-8.2.3.whl and sympy-1.14.0.whl. The script checks pinned SHA-256 digests. With native Ollama and the model already installed, run the following from the checkout.
+
+    python qualified_check.py --cache DIRECTORY --model qwen2.5-coder:0.5b
+
+Omit --model for lookup only. Use --project sympy for one package. To compare with 0.10.11, copy the same script into that checkout and run the same command. Large directories can take several minutes on Windows.
+
 # Forgepad 0.10.11 preview
 
 ## Empty pairs, duplicate output and hidden names
