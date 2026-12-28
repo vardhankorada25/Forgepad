@@ -840,9 +840,10 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
         if choice:
             return choice
     if initial and not tried and "AssertionError:" in issue:
-        from .predicates import boundary_edit, regex_edit
+        from .predicates import boundary_edit, case_edit, regex_edit
         span = Focus(source, symbol)
-        choice = (boundary_edit(provider, model, span, task, issue)
+        choice = (case_edit(provider, model, span, task, issue)
+                  or boundary_edit(provider, model, span, task, issue)
                   or regex_edit(provider, model, span, task, issue))
         if choice:
             return choice

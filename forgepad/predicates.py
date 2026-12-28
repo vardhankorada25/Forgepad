@@ -7,6 +7,62 @@ import re
 from .core import clean
 
 
+def case_edit(provider, model, span, task, issue):
+    """Normalize a unique string comparison while retaining the original value."""
+    hint = task.lower()
+    if (not re.search(r"\b(?:case[- ]insensitive(?:ly)?|ignore case|ignoring case)\b", hint)
+            or re.search(r"\b(?:not|never|avoid|don't|except|case[- ]sensitive)\b", hint)
+            or not re.search(r"(?m)^AssertionError:", issue)
+            or clean(task) != task or clean(span.body) != span.body):
+        return None
+    root = span.node
+    matches = []
+    for node in ast.walk(root):
+        if node is not root and isinstance(node, (ast.Lambda, ast.ClassDef, ast.FunctionDef,
+                                                 ast.AsyncFunctionDef)):
+            return None
+        if (isinstance(node, ast.Compare) and len(node.ops) == 1
+                and isinstance(node.ops[0], (ast.Eq, ast.NotEq, ast.In, ast.NotIn))):
+            left, right = node.left, node.comparators[0]
+            if isinstance(left, ast.Constant) and isinstance(right, ast.Name):
+                left, right = right, left
+            elif isinstance(node.ops[0], (ast.In, ast.NotIn)) and isinstance(
+                    right, (ast.Tuple, ast.List, ast.Set)):
+                right = right.elts
+        elif (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+              and node.func.attr in ("startswith", "endswith") and len(node.args) == 1
+              and not node.keywords):
+            left, right = node.func.value, node.args[0]
+            if isinstance(right, ast.Tuple):
+                right = right.elts
+        else:
+            continue
+        literals = right if isinstance(right, list) else [right]
+        if (isinstance(left, ast.Name) and literals
+                and all(isinstance(x, ast.Constant) and isinstance(x.value, str)
+                        and x.value.isascii() and x.value.islower() for x in literals)):
+            matches.append((node, left))
+    if len(matches) != 1:
+        return None
+    node, name = matches[0]
+    rows = span.body.splitlines(keepends=True)
+    index = name.lineno - root.lineno
+    row = rows[index].encode()
+    at = name.end_col_offset
+    # Preserve the input for other uses, including returned strings.
+    rows[index] = (row[:at] + b".lower()" + row[at:]).decode()
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Select the comparison mode as one JSON string."),
+        dict(role="user", content=task + "\nComparison: " + ast.unparse(node)
+             + "\nChoose lowercase to ignore case against lowercase literals, "
+               "exact to preserve case, or unknown.")],
+        choices=("lowercase", "exact", "unknown"))
+    if json.loads(answer) != "lowercase":
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined case normalization", tokens)
+    return span.merge("".join(rows)), tokens, "model case normalization"
+
+
 def collection_guard(provider, model, span, task, issue):
     """Guard a failing pop or length check only if the traceback singles it out."""
     hint = task.lower()

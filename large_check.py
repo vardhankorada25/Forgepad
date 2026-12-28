@@ -74,7 +74,7 @@ self.assertEqual(seen, [0, -1, 'b', 'xy', 'xy', '', ''])"""),
 
 
 def sources(name, release, cache):
-    prefix = "fontTools" if name == "fonttools" else name
+    prefix = {"fonttools": "fontTools", "robotframework": "robot"}.get(name, name)
     files = {}
     with zipfile.ZipFile(io.BytesIO(wheel_bytes(name, *release, cache))) as archive:
         for path in archive.namelist():
