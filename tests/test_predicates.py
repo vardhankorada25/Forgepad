@@ -19,6 +19,42 @@ class Predicates(unittest.TestCase):
         self.provider.generate.return_value = answer, 6
         return targeted_retry(self.provider, "tiny", code, "run", task, issue, tried, initial=True)
 
+    def test_reverse_scan(self):
+        source = ("def run(items):\r\n    found = None\r\n"
+                  "    for value in reversed(items):\r\n        if value:\r\n"
+                  "            found = value\r\n    return found\r\n")
+        task = "Use nearest value in reverse order"
+        issue = "AssertionError: True is not false"
+        patch, cost, _ = self.edit(source, task, '"stop after first match"', issue=issue)
+        self.assertEqual(patch, source.replace("    return", "            break\r\n    return"))
+        self.assertEqual(cost, 6)
+        for other in [source.replace("reversed", "iter"), source.replace("found = value", "found = 0"),
+                      source.replace("found = value", "found = value; other()")]:
+            self.assertIsNone(self.edit(other, task, issue=issue))
+            self.provider.generate.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.edit(source, task, '"abstain"', issue=issue)
+
+    def test_full_parse(self):
+        source = ('def helper(t):\n    t.expect("END", expected="end")\n'
+                  'def run(text):\n    """entry"""\n    return read(Tokenizer(text))\n')
+        task = "Reject trailing input"
+        issue = "AssertionError: InvalidInput not raised"
+        patch, _, _ = self.edit(source, task, '"fix"', issue=issue)
+        self.assertEqual(patch, source.replace('return read(Tokenizer(text))',
+            'stream = Tokenizer(text)\n    parsed = read(stream)\n'
+            '    stream.expect("END", expected="end of expression")\n    return parsed'))
+        for other in [source.replace("END", "EOF"), source.replace("text", "stream"),
+                      source.replace("Tokenizer", "Scanner")]:
+            self.assertIsNone(self.edit(other, task, issue=issue))
+            self.provider.generate.assert_not_called()
+        for instruction, failure in [("Do not reject trailing input", issue),
+                                     (task, "AssertionError: True is not false")]:
+            self.assertIsNone(self.edit(source, instruction, issue=failure))
+            self.provider.generate.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.edit(source, task, '"return True"', issue=issue)
+
     def test_input_guard_preserves_docstring_and_checks(self):
         source = ('def run(raw):\r\n    """parse"""\r\n'
                   '    lib.Amount(raw)\r\n    return raw.split(".")\r\n')

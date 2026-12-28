@@ -1,4 +1,26 @@
-# Forgepad 0.10.13 preview
+# Forgepad 0.10.14 preview
+
+## Multi-module Python repairs in 0.10.14
+
+| Historical release pair | Staged older package | 0.10.13 | 0.10.14 on separate checks |
+| --- | ---: | --- | --- |
+| Click 8.1.0 → 8.3.0 | 16 modules, 287,412 bytes | No change | Passed. Stop scanning when the nearest option is found. |
+| Packaging 23.0 → 25.0 | 13 modules, 120,299 bytes | Invalid replacement | Passed. Check for remaining input after parsing a marker. |
+
+Local Qwen2.5-Coder 0.5B with up to two proposals per case went from 0/2 to 2/2. These two cases guided development. They measure assisted repair with a supplied file, function and issue description. The SDK constructs a narrow edit from the syntax tree and assertion failure. The model can approve that candidate for testing or abstain. It initially declined the parser edit. Showing the failing assertion, original code and existing end check convention helped it choose the fix. This small result cannot predict performance on unseen projects.
+
+[package_check.py](package_check.py) verifies four wheel hashes. Tests import the package modules together in Python WASI, without installing the libraries on the host. Click uses a command context with actual option parsing. Packaging calls Marker through the public API. Both visible and separate tests must fail for the expected reason on the older release and pass on the newer one. Only the visible suite is staged for debugging. The harness verifies the original files, function signature and surrounding source, then runs the proposed change with separate assertions in a fresh guest. No proposal is applied.
+
+The fixtures include direct Python modules under each package, excluding subpackages and data files. To meet snapshot size and secret-filter limits, Click core is regenerated with empty docstrings and a parser comment is reworded. Packaging identifiers ending in lowercase token are rewritten with the suffix lexeme across the fixture. The same preprocessing applies to both versions. The regressions use original logic and custom tests. Full upstream suites were not run.
+
+Run with the Python WASI runtime ready and the local model installed.
+
+```sh
+python package_check.py --controls-only
+python package_check.py --model qwen2.5-coder:0.5b
+```
+
+Use `--cache PATH` with wheels named `click-8.1.0.whl`, `click-8.3.0.whl`, `packaging-23.0.whl` and `packaging-25.0.whl` for offline input. Otherwise the harness fetches the pinned wheels from PyPI before restricting host Python connections to loopback. Linux CI runs only the release controls.
 
 ## Local repair of functions in larger Python modules
 

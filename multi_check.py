@@ -54,9 +54,7 @@ self.assertEqual(timeparse('0:10', granularity='minutes'), 600)""")
 ]
 
 
-def load(case, cache):
-    name, version, digest, omit, target, _, (old, new) = case[:7]
-    distribution = "pyhumps" if name == "humps" else name
+def wheel_bytes(distribution, version, digest, cache):
     if cache:
         raw = (cache / f"{distribution}-{version}.whl").read_bytes()
     else:
@@ -69,6 +67,13 @@ def load(case, cache):
             raw = response.read(4_000_000)
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Wheel hash mismatch")
+    return raw
+
+
+def load(case, cache):
+    name, version, digest, omit, target, _, (old, new) = case[:7]
+    distribution = "pyhumps" if name == "humps" else name
+    raw = wheel_bytes(distribution, version, digest, cache)
     files = {}
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         for path in archive.namelist():
@@ -138,6 +143,9 @@ def evaluate(case, files, broken, model):
                     raise RuntimeError("Fixture changed")
             if not proposal or not checks[0] or checks[-1]:
                 return False
+            from forgepad.focus import Focus
+            if Focus(broken, symbol).merge(Focus(proposal.after, symbol).body) != proposal.after:
+                raise RuntimeError("Unexpected edit outside selected function")
             counts = []
             error = run_snapshot({**files, target: proposal.after, TEST: suite(case, True)},
                                  90, report=lambda total, skips: counts.append(total - skips))

@@ -7,6 +7,115 @@ import re
 from .core import clean
 
 
+def reverse_scan(body, task, issue, lines, start, nl):
+    """Keep the first match when a reverse search overwrites its accumulator."""
+    if (not re.search(r"\b(?:nearest|most recent|closest)\b", task, re.I)
+            or not re.search(r"\breverse\b", task, re.I)
+            or not re.search(r"(?m)^AssertionError: (True is not false|False is not true)$", issue)
+            or len(body) < 3):
+        return None
+    init, loop, result = body[-3:]
+    if not (isinstance(init, ast.Assign) and len(init.targets) == 1
+            and isinstance(init.targets[0], ast.Name) and isinstance(init.value, ast.Constant)
+            and init.value.value is None and isinstance(loop, ast.For) and not loop.orelse
+            and isinstance(result, ast.Return)):
+        return None
+    name = init.targets[0].id
+    if not any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(result)):
+        return None
+    iterator, item = loop.iter, loop.target
+    if isinstance(iterator, ast.Call) and ast.unparse(iterator.func) == "enumerate":
+        if len(iterator.args) != 1 or not isinstance(item, ast.Tuple) or len(item.elts) != 2:
+            return None
+        iterator, item = iterator.args[0], item.elts[1]
+    if not (isinstance(iterator, ast.Call) and ast.unparse(iterator.func) == "reversed"
+            and isinstance(item, ast.Name) and item.id != name):
+        return None
+    match = loop.body[-1]
+    if not (isinstance(match, ast.If) and not match.orelse and len(match.body) == 1):
+        return None
+    put = match.body[0]
+    if (not isinstance(put, ast.Assign) or len(put.targets) != 1
+            or ast.unparse(put.targets[0]) != name or ast.unparse(put.value) != item.id
+            or put.lineno == match.lineno or put.lineno != put.end_lineno
+            or sum(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                   and n.id == name for n in ast.walk(loop)) != 1):
+        return None
+    pos = put.lineno - start
+    indent = lines[pos][:put.col_offset]
+    if not indent.isspace() or lines[pos][put.end_col_offset:].strip():
+        return None
+    lines.insert(pos + 1, indent + "break" + nl)
+    return "stop after first match"
+
+
+def full_parse(span, body, task, issue, lines, start, nl):
+    """Reuse a sibling parser's end check on a single-use tokenizer."""
+    if (not re.search(r"\breject trailing (?:input|tokens|text)\b", task, re.I)
+            or not re.search(r"(?m)^AssertionError: \w+ not raised\b", issue)
+            or len(body) != 1 or not isinstance(body[0], ast.Return)):
+        return None
+    ret = body[0]
+    call = ret.value
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+            and len(call.args) == 1 and not call.keywords and isinstance(call.args[0], ast.Call)
+            and ast.unparse(call.args[0].func) == "Tokenizer"
+            and ret.lineno == ret.end_lineno and ret.lineno > start):
+        return None
+    if any((isinstance(n, ast.Name) and n.id in {"stream", "parsed"})
+           or (isinstance(n, ast.arg) and n.arg in {"stream", "parsed"})
+           for n in ast.walk(span.node)):
+        return None
+    module = ast.parse(span.prefix + span.body + span.suffix)
+    if not any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+               and n.func.attr == "expect" and len(n.args) == 1
+               and isinstance(n.args[0], ast.Constant) and n.args[0].value == "END"
+               and any(k.arg == "expected" for k in n.keywords) for n in ast.walk(module)):
+        return None
+    pos = ret.lineno - start
+    indent = lines[pos][:ret.col_offset]
+    if not indent.isspace() or lines[pos][ret.end_col_offset:].strip():
+        return None
+    statements = ("stream = " + ast.unparse(call.args[0]), f"parsed = {call.func.id}(stream)",
+                  'stream.expect("END", expected="end of expression")', "return parsed")
+    lines[pos] = nl.join(indent + s for s in statements) + nl
+    return "check end after parsing"
+
+
+def boundary_edit(provider, model, span, task, issue):
+    if clean(task) != task or re.search(r"\b(?:never|avoid|don't|do not|not reject|not use)\b", task, re.I):
+        return None
+    node = span.node
+    body = node.body[1:] if ast.get_docstring(node) is not None else node.body
+    lines = span.body.splitlines(keepends=True)
+    nl = "\r\n" if "\r\n" in span.body else "\n"
+    args = body, task, issue, lines, node.lineno, nl
+    label = reverse_scan(*args) or full_parse(span, *args)
+    if not label:
+        return None
+    candidate = "".join(lines)
+    error = re.search(r"(?m)^AssertionError: .{1,150}$", issue)
+    if not error or clean(error[0]) != error[0] or clean(candidate) != candidate:
+        return None
+    if label == "check end after parsing":
+        label = "fix"
+        evidence = "The module already uses expect('END', expected=...) to reject leftover input."
+        prompt = (task + "\n" + error[0] + "\n" + evidence + "\nOriginal:\n" + span.body
+                  + "\nProposed:\n" + candidate + "\nDoes this fix the reported failure? Choose fix or abstain.")
+        system = "Review a Python patch. Return one JSON string."
+    else:
+        prompt = (task + "\nProposed fix:\n" + candidate
+                  + "\nChoose " + label + " if the code satisfies the request, otherwise abstain.")
+        system = "Return one JSON string from the allowed choices."
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content=system),
+        dict(role="user", content=prompt)], choices=(label, "abstain"))
+    if json.loads(answer) != label:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined boundary edit", tokens)
+    return span.merge(candidate), tokens, "model boundary edit"
+
+
 def input_guard(provider, model, span, task, issue, tried):
     """Select a small input normalization or rejection from traceback evidence."""
     if tried or clean(task) != task or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I):
