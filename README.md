@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.12 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.13 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,14 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.13 sandboxed Python repairs** on historical Django, Babel and Black regressions
+
+`--------------------` **0/3 before** with Qwen2.5-Coder 0.5B
+
+`####################` **3/3 after** with constrained local choices and separate validation tests
+
+Forgepad edited copies of complete modules ranging from 20,591 to 42,619 bytes. Only the selected functions ran in WASI. These three cases informed development. [Read the test design and limitations](RESULTS.md).
 
 **0.10.12 Python method lookup** on Django, Sphinx and SymPy
 

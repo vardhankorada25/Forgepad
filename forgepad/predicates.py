@@ -7,6 +7,79 @@ import re
 from .core import clean
 
 
+def input_guard(provider, model, span, task, issue, tried):
+    """Select a small input normalization or rejection from traceback evidence."""
+    if tried or clean(task) != task or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I):
+        return None
+    root = span.node
+    match = re.findall(r"(?m)^AttributeError: '(\w+)' object has no attribute '(\w+)'", issue)
+    if len(match) != 1 or not re.search(r"\bin " + re.escape(root.name) + r"\s*$", issue, re.M):
+        return None
+    kind, attr = match[0]
+    args = {a.arg for a in root.args.args + root.args.posonlyargs + root.args.kwonlyargs}
+    nodes = list(ast.walk(root))
+    hits = [n for n in nodes if isinstance(n, ast.Attribute) and n.attr == attr
+            and isinstance(n.value, ast.Name) and n.value.id in args]
+    if len(hits) != 1:
+        return None
+    name = hits[0].value.id
+    blocked = {"str", "isinstance", "ValueError"}
+    if (args & blocked or any(isinstance(n, (ast.Lambda, ast.ClassDef, ast.Import, ast.ImportFrom))
+            or (n is not root and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)))
+            or (isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n.id in blocked)
+            for n in nodes)):
+        return None
+    body = root.body[1:] if ast.get_docstring(root) is not None else root.body
+    if not body or body[0].lineno == root.lineno:
+        return None
+    lines = span.body.splitlines(keepends=True)
+    pos = body[0].lineno - root.lineno
+    indent = lines[pos][:body[0].col_offset]
+    if not indent.isspace():
+        return None
+    if (kind == "NoneType" and re.search(r"\braise ValueError\b", task, re.I)
+            and re.search(r"\bmissing\b", task, re.I) and re.search(r"\bempty\b", task, re.I)
+            and re.search(r"\b" + re.escape(name) + r"\b", task)
+            and isinstance(body[0], (ast.Return, ast.Assign, ast.Expr))
+            and isinstance(body[0].value, ast.Call) and body[0].value.func is hits[0]):
+        condition = f"not {name}"
+        action = f"raise ValueError('empty {name}')"
+        label = "reject missing and empty"
+    elif (attr in {"split", "strip", "startswith", "endswith", "lower", "upper"}
+          and re.search(r"\baccept " + re.escape(kind) + r" instances\b", task, re.I)
+          and re.search(r"\btext\b", task, re.I) and kind[0].isupper()):
+        # Reuse only an existing qualified constructor. Preserve every later check.
+        calls = [n for n in ast.walk(body[0]) if isinstance(n, ast.Call)
+                 and isinstance(n.func, ast.Attribute) and n.func.attr == kind
+                 and isinstance(n.func.value, ast.Name) and n.func.value.id not in args
+                 and not n.keywords and len(n.args) == 1 and isinstance(n.args[0], ast.Name)
+                 and n.args[0].id == name]
+        if len(calls) != 1 or any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)
+                                  and n.id == name for n in nodes):
+            return None
+        condition = f"isinstance({name}, {ast.unparse(calls[0].func)})"
+        action = f"{name} = str({name})"
+        label = "normalize instance to text"
+    else:
+        return None
+    nl = "\r\n" if "\r\n" in span.body else "\n"
+    candidate = indent + "if " + condition + ":" + nl + indent * 2 + action + nl
+    prompt = (task + "\nFailure: " + kind + " lacks " + attr + " on argument " + name
+              + "\nProposed edit before the existing logic:\n" + candidate
+              + "Choose " + label + " if the edit addresses the failure, otherwise abstain.")
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=prompt)], choices=(label, "abstain"))
+    selection = json.loads(answer)
+    if selection == "abstain":
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined input guard", tokens)
+    if selection != label:
+        raise ValueError("Invalid input guard choice")
+    lines.insert(pos, candidate)
+    return span.merge("".join(lines)), tokens, "model input guard"
+
+
 def versioned_path(root, task):
     """Move versioning past a path override only for a straight-line fallback."""
     if not (re.search(r"\bversion\b", task, re.I)
@@ -215,6 +288,32 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
             from .focus import RejectedFunction
             raise RejectedFunction("Model declined scoped repair", tokens)
         return menu[key], tokens, "model predicate selection"
+
+    # A comment-bearing prefix or suffix can make a structural match invalid.
+    # Keep the original predicate and let the model choose the blank policy.
+    if ("AssertionError: True is not false" in issue
+            and re.search(r"\bexclude\b", task, re.I)
+            and re.search(r"\bcomments?\b", task, re.I)
+            and re.search(r"\bwhitespace\b", task, re.I)
+            and isinstance(root.body[-1], ast.Return)):
+        expr = root.body[-1].value
+        if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.And):
+            first = expr.values[0]
+            owners = {n.value.id for n in ast.walk(first) if isinstance(n, ast.Attribute)
+                      and isinstance(n.value, ast.Name) and not n.value.id.startswith("_")}
+            fields = [(name, field) for name in owners for field in ("prefix", "suffix")
+                      if re.search(r"\b" + re.escape(name) + r"[ .]" + field + r"\b", task)]
+            if (len(fields) == 1 and first.lineno == first.end_lineno
+                    and not any(isinstance(n, ast.Attribute) and n.attr == fields[0][1]
+                                for n in ast.walk(expr))):
+                owner, field = fields[0]
+                attr = owner + "." + field
+                raw = rows[first.lineno - root.lineno].encode()[first.col_offset:first.end_col_offset].decode()
+                return select({
+                    "whitespace allowed": [(first, f"not {attr}.strip() and ({raw})")],
+                    "empty only": [(first, f"not {attr} and ({raw})")],
+                    "abstain": [],
+                }, f"Which values of {attr} may still match the existing predicate?")
 
     if failed_type:
         # Only broaden the guard when the failing container and the request agree.

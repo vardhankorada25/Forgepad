@@ -1,3 +1,27 @@
+# Forgepad 0.10.13 preview
+
+## Local repair of functions in larger Python modules
+
+| Project and release pair | Original file size | Baseline | Revised result on separate tests |
+| --- | ---: | --- | --- |
+| Django 4.2 to 4.2.23 | 20,591 bytes | Invalid function replacement | Passed. Converted IPv4Address instances to text before validation. Malformed addresses still raised ValidationError. |
+| Babel 2.12.1 to 2.17.0 | 42,619 bytes | Exhausted attempts | Passed. Raised ValueError before parsing a missing or empty locale. Kept valid scripts, territories and modifiers. |
+| Black 23.1.0 to 24.10.0 | 24,864 bytes | Unchanged function | Passed. Rejected comments on ellipsis bodies while accepting whitespace. |
+
+The 0.10.12 baseline scored 0/3. The revised SDK scored 3/3 on the same development cases. The first input guard also missed Babel because the assignment reuses its argument. The revised check recognizes a direct method call on the right side of that assignment. All three cases were used during tuning. These results do not estimate success on unseen issues.
+
+Each run uses two attempts at most with local Qwen2.5-Coder 0.5B. The SDK receives the full original module as the edit target. The model selects a bounded change or abstains. For Django and Babel, source analysis supplies the guard and the model decides whether to use it. For Black, the model selects a policy for whitespace. These are assisted repairs. The newer code and separate assertions stay outside the model prompt.
+
+The harness verifies the hashes of both wheels per project. Both assertion sets must fail on the old implementation and pass on the new one. The custom validator requires an unchanged function signature and identical surrounding source. It runs the selected function in Python WASI with minimal substitutes for Django's validation exception and translation helpers and Black's syntax tree objects. It checks that no proposed changes were saved. These are focused behavior checks. Full upstream suites and dependency integrations remain untested.
+
+With Python WASI set up and the local model installed, run the following from the checkout.
+
+    python module_check.py
+    python module_check.py --controls-only
+    python module_check.py --cache DIRECTORY --project babel
+
+The cache accepts the six pinned wheels named package-version.whl using lowercase names. Without a cache the harness downloads the pinned wheels from PyPI before restricting network access to loopback for the repair phase.
+
 # Forgepad 0.10.12 preview
 
 ## Class-qualified Python lookups on larger packages

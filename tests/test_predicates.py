@@ -19,6 +19,52 @@ class Predicates(unittest.TestCase):
         self.provider.generate.return_value = answer, 6
         return targeted_retry(self.provider, "tiny", code, "run", task, issue, tried, initial=True)
 
+    def test_input_guard_preserves_docstring_and_checks(self):
+        source = ('def run(raw):\r\n    """parse"""\r\n'
+                  '    lib.Amount(raw)\r\n    return raw.split(".")\r\n')
+        issue = "in run\nAttributeError: 'Amount' object has no attribute 'split'"
+        task = "Accept Amount instances and preserve text validation"
+        patch, cost, _ = self.edit(source, task, '"normalize instance to text"', issue=issue)
+        self.assertEqual(patch, source.replace("    lib.Amount(raw)",
+            "    if isinstance(raw, lib.Amount):\r\n        raw = str(raw)\r\n    lib.Amount(raw)"))
+        self.assertEqual(cost, 6)
+        for failure in [issue.replace("run", "other"), issue.replace("Amount", "Coin"),
+                        issue.replace("split", "strip"), issue + "\n" + issue]:
+            self.assertIsNone(self.edit(source, task, issue=failure))
+            self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(source, task, tried=(patch,), issue=issue))
+        self.provider.generate.assert_not_called()
+
+    def test_empty_input_guard(self):
+        issue = "in run\nAttributeError: 'NoneType' object has no attribute 'strip'"
+        task = "Raise ValueError for missing or empty item"
+        code = "def run(item):\n    return item.strip()\n"
+        patch, _, _ = self.edit(code, task, '"reject missing and empty"', issue=issue)
+        self.assertIn("if not item:\n        raise ValueError('empty item')", patch)
+        unpack = "def run(item):\n    item, _, tail = item.partition('.')\n    return tail\n"
+        result = self.edit(unpack, task, '"reject missing and empty"', issue=issue.replace("strip", "partition"))
+        self.assertIn("if not item:", result[0])
+        with self.assertRaisesRegex(ValueError, "Invalid input guard"):
+            self.edit(code, task, '"invent code"', issue=issue)
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.edit(code, task, '"abstain"', issue=issue)
+        for source in [code.replace("item):", "item, ValueError):"),
+                       code.replace("return", "item = None\n    return"),
+                       code.replace("return", "import os\n    return")]:
+            self.assertIsNone(self.edit(source, task, issue=issue))
+            self.provider.generate.assert_not_called()
+
+    def test_comment_qualifier(self):
+        code = "def run(token):\n    return (token.kind == 1\n            and token.valid)\n"
+        issue = "AssertionError: True is not false"
+        task = "Exclude comments in token.suffix but allow whitespace"
+        patch, _, _ = self.edit(code, task, '"whitespace allowed"', issue=issue)
+        self.assertIn("not token.suffix.strip() and (token.kind == 1)", patch)
+        self.assertIn("and token.valid", patch)
+        for request in [task.replace("token.", "other."), task + " and token.prefix"]:
+            self.assertIsNone(self.edit(code, request, issue=issue))
+            self.provider.generate.assert_not_called()
+
     def test_default_group(self):
         task = "Use default for missing inputs"
         patch, cost, _ = self.edit(self.guards, task)

@@ -833,6 +833,11 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     from .core import clean
     if len(task) > 2000:
         return None
+    if initial and "AttributeError:" in issue:
+        from .predicates import input_guard
+        choice = input_guard(provider, model, Focus(source, symbol), task, issue, tried)
+        if choice:
+            return choice
     if "AssertionError:" not in issue:
         if "ValueError: not enough values to unpack" in issue:
             from .predicates import predicate_edit

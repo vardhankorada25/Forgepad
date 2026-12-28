@@ -185,6 +185,10 @@ Client.performance returns the latest available native load, evaluation and tota
 
 Provider rate metadata includes Retry-After and rate-limit headers on HTTP 429 responses when present. The regression test simulates throttling. It does not measure live quota or charges.
 
+## Traceback-guided input checks
+
+For local Python repairs with a selected function, an AttributeError can guide a small edit at function entry. Forgepad matches the named function, parameter and missing attribute to the source. It can offer to convert an instance to text before the existing validation, or raise ValueError for missing and empty inputs. Native Ollama chooses the proposed guard or abstains. The patch still needs validation and review. Check whether a false value such as zero is meaningful for your function before accepting an empty-input check.
+
 ## Debug review and retries
 
 For a proposal from Client.debug, apply checks the sandbox inputs after the approval callback returns. A changed input invalidates the proposal. Request a fresh repair. The cases profile checks the source and JSON, script profiles check the source and test script, and Python WASI and Docker check the filtered project snapshot. Files can still change between the comparison and the write. Custom Client.repair validators remain responsible for their own external dependencies.
