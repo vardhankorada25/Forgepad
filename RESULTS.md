@@ -1,3 +1,19 @@
+# Forgepad 0.10.11 preview
+
+## Empty pairs, duplicate output and hidden names
+
+Run `python empty_check.py` with local Qwen2.5-Coder 0.5B and Python WASI. Use `--controls-only` to compare the releases or `--cache DIRECTORY` for six hash-checked package-version.whl files. Both visible and separate assertions failed on each older function and passed on each newer function.
+
+| Historical case | Initial result | Revised local selection |
+| --- | --- | --- |
+| PyDash zip_object 7.0.0 to 8.0.5 | Unchanged | Supply empty columns when unpacking an empty result. Separate checks included one-shot iterators, explicit values and malformed rows. |
+| pathvalidate findall_to_str 2.5.2 to 3.3.1 | Unchanged | Deduplicate rendered strings in encounter order. The tests allow different ordering and include unhashable values. |
+| PyParsing _visible_exprs 3.0.9 to 3.2.3 | Both 0.5B and 1.5B returned unchanged code | Retain the type exclusion while keeping named expressions visible. Separate checks included repeated elements, result names and markers. |
+
+The initial two cases went from 0/2 to 2/2 with the same assertions. PyParsing started as a separate check. Its initial helper triggered secret filtering, so the fixture now uses nested classes. Both models missed the corrected case. The first constrained prompt abstained. Including the current exclusion expression and observed failure led to a passing choice. All three cases informed development and each final repair passed on the first tested candidate in its replay.
+
+The SDK now recognizes leading ellipsis overload stubs and preserves them during scoped edits. The benchmark extracts the implementation and uses small stand-ins for dependencies. It scores behavior on selected functions. Full projects and independent model accuracy remain unverified. Local Qwen selects a bounded candidate or declines, and the sandbox checks a proposed edit before review.
+
 # Forgepad 0.10.10 preview
 
 ## Return values and URL encoding

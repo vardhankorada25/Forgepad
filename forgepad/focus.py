@@ -9,15 +9,27 @@ class RejectedFunction(ValueError):
         self.tokens = tokens
 
 
+def implementation(source, symbol):
+    """Ignore only leading ellipsis overload declarations, never a second implementation."""
+    nodes = [f for f in ast.parse(source).body
+             if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and f.name == symbol]
+    if not nodes or nodes[-1].decorator_list:
+        raise ValueError("Expected one undecorated top-level function")
+    for stub in nodes[:-1]:
+        if (type(stub) is not type(nodes[-1]) or len(stub.decorator_list) != 1
+                or ast.unparse(stub.decorator_list[0]) not in {"overload", "t.overload", "typing.overload"}
+                or len(stub.body) != 1 or not isinstance(stub.body[0], ast.Expr)
+                or not isinstance(stub.body[0].value, ast.Constant)
+                or stub.body[0].value.value is not Ellipsis):
+            raise ValueError("Expected one undecorated top-level function")
+    return nodes[-1]
+
+
 class Focus:
     def __init__(self, source, symbol):
         if not isinstance(symbol,str) or not symbol.isidentifier():
             raise ValueError("Choose a single function name")
-        nodes = [f for f in ast.parse(source).body if isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef))
-                 and f.name == symbol]
-        if len(nodes) != 1 or nodes[0].decorator_list:
-            raise ValueError("Expected one undecorated top-level function")
-        node = nodes[0]
+        node = implementation(source, symbol)
         lines = source.splitlines(keepends=True)
         self.prefix = ''.join(lines[:node.lineno-1])
         self.body = ''.join(lines[node.lineno-1:node.end_lineno])
@@ -822,6 +834,9 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     if len(task) > 2000:
         return None
     if "AssertionError:" not in issue:
+        if "ValueError: not enough values to unpack" in issue:
+            from .predicates import predicate_edit
+            return predicate_edit(provider, model, Focus(source, symbol), task, tried, issue=issue)
         if "OSError:" in issue:
             from .predicates import errno_guard
             return errno_guard(Focus(source, symbol), task, issue, tried)

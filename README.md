@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.10 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.11 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,13 +11,13 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**0.10.10 repair checks** in Python WASI with Qwen2.5-Coder 0.5B
+**0.10.11 repair checks** in Python WASI with Qwen2.5-Coder 0.5B
 
-`--------------------` **0/2 before** on Mistune and pytest
+`--------------------` **0/2 before** on PyDash and pathvalidate
 
-`####################` **2/2 after** on the same cases, one rule and one model choice
+`####################` **2/2 after** with constrained local model choices
 
-`####################` **2/2 additional checks** on Click and Babel without a prior baseline
+`####################` **1/1 after tuning** on PyParsing, initially missed by both model sizes
 
 These are isolated functions. [See the evidence and limitations](RESULTS.md).
 

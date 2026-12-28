@@ -88,10 +88,8 @@ def extract(case, release, cache):
             source = archive.read(path).decode()
     else:
         source = fetch((name, version, digest, path, []))[path]
-    node, = [f for f in ast.parse(source).body
-             if isinstance(f, ast.FunctionDef) and f.name == symbol]
-    if node.decorator_list:
-        raise ValueError("Decorated function")
+    from forgepad.focus import implementation
+    node = implementation(source, symbol)
     if ast.get_docstring(node):
         node.body.pop(0)
     return "from __future__ import annotations\n" + case[5] + ast.unparse(node) + "\n"

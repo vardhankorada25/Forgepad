@@ -6,6 +6,16 @@ from forgepad.wasi import wasi_validator
 
 
 class FocusTests(unittest.TestCase):
+    def test_overload_scope(self):
+        stub = "@t.overload\ndef run(x: int) -> int: ...\n"
+        body = "def run(x): return x\n"
+        fixed = body.replace("return x", "return abs(x)")
+        self.assertEqual(Focus(stub + body, "run").merge(fixed), stub + fixed)
+        for bad in (stub, stub + "@wrap\n" + body, body + stub, body + body,
+                    stub.replace("...", "return 0") + body, stub.replace("t.", "other.") + body):
+            with self.assertRaises(ValueError):
+                Focus(bad, "run")
+
     def test_scope(self):
         old = "# leave unchanged\r\n"*500+"def fix(x): return x\r\n\r\nTAIL=2\r\n"
         from unittest.mock import Mock

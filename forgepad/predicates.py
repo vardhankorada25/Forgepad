@@ -213,7 +213,7 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
             raise ValueError("Invalid predicate choice")
         if key == "abstain":
             from .focus import RejectedFunction
-            raise RejectedFunction("Model declined lookup repair", tokens)
+            raise RejectedFunction("Model declined scoped repair", tokens)
         return menu[key], tokens, "model predicate selection"
 
     if failed_type:
@@ -242,8 +242,80 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
         original, = hits
         return select({"container": [(original, f"({original.id}, {failed_type})")]}, "")
 
-    # Only unwrap a URL encoder when HTML escaping accounts for the entire mismatch.
+    if "ValueError: not enough values to unpack" in issue:
+        if (not re.search(r"(?m)^ValueError: not enough values to unpack \(expected 2, got 0\)$", issue)
+                or not re.search(r"\bempty (?:pairs|input|rows)\b", task, re.I)
+                or not re.search(r"\bempty (?:dict|dictionary|mapping)\b", task, re.I)):
+            return None
+        # Preserve the one-pass conversion and let nonempty malformed rows still fail.
+        statements = root.body[1:] if ast.get_docstring(root) is not None else root.body
+        if len(statements) != 2:
+            return None
+        guard, tail = statements
+        if (not isinstance(guard, ast.If) or guard.orelse or len(guard.body) != 1
+                or not isinstance(guard.body[0], ast.Assign) or len(guard.body[0].targets) != 1):
+            return None
+        target, call = guard.body[0].targets[0], guard.body[0].value
+        if (not isinstance(target, ast.Tuple) or len(target.elts) != 2
+                or not all(isinstance(n, ast.Name) for n in target.elts)):
+            return None
+        left, right = (n.id for n in target.elts)
+        if (left == right or not {left, right} <= {a.arg for a in root.args.args}
+                or ast.unparse(guard.test) != f"{right} is None"
+                or ast.unparse(call) != f"unzip({left})"
+                or ast.unparse(tail) != f"return dict(zip({left}, {right}))"):
+            return None
+        return select({"empty columns": [(call, f"unzip({left}) or ((), ())")], "abstain": []},
+                      "No pairs to unpack. Use two empty columns to produce an empty mapping or abstain?")
+
     tail = root.body[-1]
+    if (isinstance(tail, ast.Return) and isinstance(tail.value, ast.Call)
+            and re.search(r"\b(?:distinct|unique)\b", task, re.I)
+            and not re.search(r"\b(?:sort|sorted|last|reverse)\b", task, re.I)):
+        join = tail.value
+        if (isinstance(join.func, ast.Attribute) and join.func.attr == "join"
+                and isinstance(join.func.value, ast.Constant) and join.func.value.value == ", "
+                and len(join.args) == 1 and not join.keywords and isinstance(join.args[0], ast.ListComp)):
+            comp = join.args[0]
+            gen = comp.generators[0]
+            if (len(comp.generators) == 1 and not gen.ifs and not gen.is_async
+                    and isinstance(gen.target, ast.Name) and isinstance(gen.iter, ast.Name)
+                    and ast.unparse(comp.elt) == f"repr({gen.target.id})"
+                    and not any(isinstance(n, (ast.Name, ast.arg)) and
+                                getattr(n, "id", getattr(n, "arg", "")) == "dict" for n in ast.walk(root))
+                    and re.search(r"""(?m)^AssertionError: (["'])([^\n]{1,128}?), \2\1 != \1\2\1$""", issue)):
+                return select({"unique representations": [(comp, f"dict.fromkeys({ast.unparse(comp)})")],
+                               "abstain": []},
+                              "The same text was repeated. Keep unique representations or abstain?")
+
+    # Retain the type exclusion while removing only the named label filters.
+    if (isinstance(tail, ast.Return) and isinstance(tail.value, ast.ListComp)
+            and len(tail.value.generators) == 1
+            and re.search(r"(?m)^AssertionError: 0 != [1-9]\d*$", issue)
+            and re.search(r"\bkeep\b.*\bvisible\b", task, re.I)
+            and re.search(r"\bexclude only\b.*\btypes\b", task, re.I)):
+        gen = tail.value.generators[0]
+        if (not gen.is_async and isinstance(gen.target, ast.Name)
+                and isinstance(tail.value.elt, ast.Name) and tail.value.elt.id == gen.target.id
+                and len(gen.ifs) == 1 and isinstance(gen.ifs[0], ast.UnaryOp)
+                and isinstance(gen.ifs[0].op, ast.Not)):
+            expr = gen.ifs[0].operand
+            if isinstance(expr, ast.BoolOp) and isinstance(expr.op, ast.Or):
+                *labels, check = expr.values
+                words = re.sub("[^a-z]", "", task.lower()).replace("sname", "name")
+                if (isinstance(check, ast.Call) and isinstance(check.func, ast.Name)
+                        and check.func.id == "isinstance" and len(check.args) == 2 and not check.keywords
+                        and isinstance(check.args[0], ast.Name) and check.args[0].id == gen.target.id
+                        and isinstance(check.args[1], ast.Name)
+                        and all(isinstance(a, ast.Attribute) and isinstance(a.value, ast.Name)
+                                and a.value.id == gen.target.id and a.attr.lower().endswith("name")
+                                and a.attr.lower().replace("_", "").replace("sname", "name") in words
+                                for a in labels)):
+                    return select({"exclude only types": [(expr, ast.unparse(check))], "abstain": []},
+                                  f"Current exclusion: {ast.unparse(expr)}. Expected a visible item but got none. "
+                                  "Choose the requested exclusion policy.")
+
+    # Only unwrap a URL encoder when HTML escaping accounts for the entire mismatch.
     if (isinstance(tail, ast.Return) and re.search(r"\bURL\b", task, re.I)
             and re.search(r"\bliteral (?:query separators|ampersands)\b", task, re.I)):
         call = tail.value

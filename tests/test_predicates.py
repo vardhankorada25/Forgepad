@@ -270,3 +270,55 @@ class Predicates(unittest.TestCase):
         self.assertIsNone(self.edit(code, task, issue=issue, tried=(patch,)))
         self.assertIsNone(self.edit(code.replace("return key", "return other", 1), task, issue=issue))
         self.assertIsNone(self.edit(code, task, issue="AssertionError: wrong"))
+
+    def test_empty_columns(self):
+        code = """def run(keys, values=None):
+    if values is None:
+        keys, values = unzip(keys)
+    return dict(zip(keys, values))
+"""
+        issue = "ValueError: not enough values to unpack (expected 2, got 0)"
+        task = "Return empty dictionary for empty pairs"
+        answer = '"empty columns"'
+        patch, cost, _ = self.edit(code, task, answer, issue=issue)
+        self.assertEqual(cost, 6)
+        self.assertEqual(patch, code.replace('unzip(keys)', 'unzip(keys) or ((), ())'))
+        self.assertIsNone(self.edit(code, task, answer, tried=(patch,), issue=issue))
+        for changed in (code.replace("unzip(keys)", "unzip(rows)"),
+                        code.replace("values is None", "not values"),
+                        code.replace("zip(keys, values)", "zip(values, keys)")):
+            self.assertIsNone(self.edit(changed, task, answer, issue=issue))
+            self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(code, task, answer, issue=issue.replace('got 0', 'got 1')))
+
+    def test_unique_display(self):
+        code = "def run(items):\n    return ', '.join([repr(x) for x in items])\n"
+        task = "Return distinct representations"
+        issue = """AssertionError: "'x', 'x'" != "'x'" """
+        issue = issue.strip()
+        answer = '"unique representations"'
+        patch, cost, _ = self.edit(code, task, answer, issue=issue)
+        self.assertEqual(cost, 6)
+        self.assertEqual(patch, code.replace("[repr(x) for x in items]", "dict.fromkeys([repr(x) for x in items])"))
+        self.assertIsNone(self.edit(code, task, answer, tried=(patch,), issue=issue))
+        self.assertIsNone(self.edit(code, task, answer, issue=issue.replace('x', 'y', 1)))
+        for changed in (code.replace("repr", "transform"), code.replace("items):", "items, dict):"),
+                        code.replace("in items]", "in items if x]")):
+            self.assertIsNone(self.edit(changed, task, answer, issue=issue))
+            self.provider.generate.assert_not_called()
+
+    def test_label_filter(self):
+        code = """def run(xs, hidden):
+    return [x for x in xs if not (x.custom_name or x.resultsName or isinstance(x, hidden))]
+"""
+        task = "Keep custom names and result names visible. Exclude only hidden types."
+        issue = "AssertionError: 0 != 1"
+        answer = '"exclude only types"'
+        patch, cost, _ = self.edit(code, task, answer, issue=issue)
+        self.assertEqual(cost, 6)
+        self.assertEqual(patch, code.replace('x.custom_name or x.resultsName or ', ''))
+        self.assertIsNone(self.edit(code, task, answer, tried=(patch,), issue=issue))
+        for changed in (code.replace('custom_name', 'ownerName'), code.replace('resultsName', 'disabled'),
+                        code.replace('isinstance(x', 'isinstance(y'), code.replace(' or ', ' and ')):
+            self.assertIsNone(self.edit(changed, task, answer, issue=issue))
+            self.provider.generate.assert_not_called()
