@@ -7,6 +7,74 @@ import re
 from .core import clean
 
 
+def collection_guard(provider, model, span, task, issue):
+    """Guard a failing pop or length check only if the traceback singles it out."""
+    hint = task.lower()
+    if clean(task) != task or re.search(r"\b(?:not|never|avoid|don't|without)\b", hint):
+        return None
+    root = span.node
+    rows = span.body.splitlines(keepends=True)
+    nl = "\r\n" if "\r\n" in span.body else "\n"
+    if ("IndexError: pop from empty list" in issue and "return an empty dictionary" in hint
+            and re.search(r"\b(?:no|zero)\b", hint)):
+        matches = []
+        for index, stmt in enumerate(root.body):
+            if not (isinstance(stmt, ast.Assign) and isinstance(stmt.value, ast.Call)
+                    and not stmt.value.args and not stmt.value.keywords
+                    and isinstance(stmt.value.func, ast.Attribute) and stmt.value.func.attr == "pop"
+                    and isinstance(stmt.value.func.value, ast.Name)):
+                continue
+            name = stmt.value.func.value.id
+            if (not index or f"{name}.pop()" not in issue or stmt.lineno == root.lineno
+                    or not any(isinstance(s, ast.Assign) and len(s.targets) == 1
+                               and ast.unparse(s.targets[0]) == name for s in root.body[:index])):
+                continue
+            matches.append((stmt, name))
+        if len(matches) != 1:
+            return None
+        stmt, name = matches[0]
+        pos = stmt.lineno - root.lineno
+        indent = rows[pos][:stmt.col_offset]
+        if not indent.isspace():
+            return None
+        rows.insert(pos, f"{indent}if not {name}:{nl}{indent}{indent}return {{}}{nl}")
+        prompt = task + "\nThe list is empty before pop(). Which return type is requested?"
+        choices = ("dict", "list", "unknown")
+    elif ("TypeError: object of type 'int' has no len()" in issue and "integer" in hint
+          and re.search(r"\b(?:include|cache|allow|accept) integer keys\b", hint)
+          and re.search(r"\bsingle[- ]character\b", hint)):
+        matches = []
+        for node in ast.walk(root):
+            if not isinstance(node, ast.If) or node.lineno != node.test.end_lineno:
+                continue
+            match = re.fullmatch(r"len\(([a-zA-Z_]\w*)\) == 1", ast.unparse(node.test))
+            if match and match[0] in issue:
+                matches.append((node, match[1]))
+        if len(matches) != 1:
+            return None
+        node, name = matches[0]
+        if (name in {"int", "isinstance"} or any(
+                isinstance(n, ast.arg) and n.arg in {"int", "isinstance"}
+                or isinstance(n, ast.Name) and n.id in {"int", "isinstance"}
+                and isinstance(n.ctx, ast.Store) for n in ast.walk(root))):
+            return None
+        pos = node.lineno - root.lineno
+        row = rows[pos].encode()
+        offset = node.test.col_offset
+        rows[pos] = (row[:offset] + f"isinstance({name}, int) or ".encode() + row[offset:]).decode()
+        prompt = task + "\nWhich type of keys should also be cached?"
+        choices = ("integer", "float", "unknown")
+    else:
+        return None
+    answer, cost = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=prompt)], choices=choices)
+    if json.loads(answer) != choices[0]:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined collection guard", cost)
+    return span.merge("".join(rows)), cost, "model collection guard"
+
+
 def regex_edit(provider, model, span, task, issue):
     """Offer a bounded edit to one literal regular expression on assertion evidence."""
     hint = task.lower()

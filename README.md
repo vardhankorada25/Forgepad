@@ -11,6 +11,16 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
+**0.10.15 local repair evaluation** on NetworkX and FontTools
+
+`--------------------` **0/2** with Qwen2.5-Coder 0.5B before tuning on these projects
+
+`##########----------` **1/2** with Qwen2.5-Coder 1.5B on the same frozen SDK
+
+`####################` **2/2** with 0.5B after adding targeted guards
+
+The earlier openpyxl and Docutils development cases improved from 0/2 to 2/2. Across the four older package snapshots, Forgepad staged 854 Python files. Each task supplied a file and function. [See the frozen baseline, test setup and limitations](RESULTS.md).
+
 **0.10.14 multi-module repairs** with local Qwen2.5-Coder 0.5B
 
 `--------------------` **0/2 before** on historical Click and Packaging regressions

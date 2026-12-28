@@ -1,5 +1,37 @@
 # Forgepad 0.10.15 preview
 
+## Four larger Python fixtures in 0.10.15
+
+| Release pair | Older snapshot | First 0.5B run | 0.5B after tuning |
+| --- | ---: | --- | --- |
+| openpyxl 3.0.10 → 3.1.5 | 182 files, 816,099 bytes | Unchanged | Passed. A date code at position zero now matches. Escaped and underscore-prefixed codes stay excluded. |
+| Docutils 0.19 → 0.22 | 118 files, 1,153,997 bytes | Unchanged | Passed. The remainder of a TeX number retains embedded line breaks. |
+| NetworkX 3.2 → 3.5 | 277 files, 3,480,222 bytes | Invalid function replacement | Passed. An edgeless graph returns an empty mapping. |
+| FontTools 4.39.0 → 4.58.0 | 277 files, 2,720,230 bytes | Unchanged | Passed. The cache accepts integer keys and still skips longer strings. |
+
+### What was held out
+
+Openpyxl and Docutils guided development of the regex edits. The 0.10.14 baseline scored 0/2 and the revised SDK scored 2/2 on separate assertions. We then froze the SDK before selecting NetworkX and FontTools. These projects were new to Forgepad's repair benchmarks. We cannot establish whether the models encountered them in training.
+
+On the [frozen SDK](https://github.com/vardhankorada25/Forgepad/commit/0ed8a372b7c3a328eb79e665d1cc45f29c2ecdfd), Qwen2.5-Coder 0.5B scored **0/2** on the new projects. With the same tasks, Qwen2.5-Coder 1.5B repaired NetworkX and missed FontTools for **1/2**. After inspecting those failures we added collection guards. The 0.5B rerun scored **2/2**. All four cases are now development cases. The combined 4/4 result does not estimate accuracy on unseen issues.
+
+### How to reproduce
+
+Run the following from the source checkout with Python WASI ready. Use the frozen commit for the first evaluation and the current source for the tuned run.
+
+```sh
+python large_check.py --controls-only
+python large_check.py --model qwen2.5-coder:0.5b
+python large_check.py --model qwen2.5-coder:1.5b --project networkx
+python large_check.py --model qwen2.5-coder:1.5b --project fonttools
+```
+
+The [harness](large_check.py) checks wheel hashes before use. For offline replay add `--cache PATH` with wheels named `name-version.whl` using the lowercase project names above and `et_xmlfile-2.0.0.whl`. Without a cache it downloads the pinned public wheels before enabling the loopback restriction. Linux CI checks the old and newer releases without Ollama.
+
+The SDK receives a file, symbol and short task. Each local run allows up to two repair attempts. The new paths use syntax and failure evidence to constrain the edit. The model selects a flag, position or type from a short menu and can decline. The benchmark checks visible and separate assertions against both releases in WASI. It checks unchanged surrounding source, function signatures and original files, then runs separate assertions against the proposed change. No proposal is saved.
+
+Counts describe staged Python sources. Only imported modules execute. The harness excludes tests directories, oversized files and sources rejected by workspace filters. It simplifies openpyxl startup and loads the pinned et_xmlfile dependency, skips Docutils utility startup and substitutes NetworkX dispatch, graph-type decorators and cache setup to avoid unavailable dependencies. The graph class, degree histogram and target functions come from the release wheels. These are focused regressions with custom tests. Full upstream suites were not run.
+
 ## Multi-module Python repairs in 0.10.14
 
 | Historical release pair | Staged older package | 0.10.13 | 0.10.14 on separate checks |

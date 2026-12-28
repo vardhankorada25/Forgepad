@@ -19,6 +19,31 @@ class Predicates(unittest.TestCase):
         self.provider.generate.return_value = answer, 6
         return targeted_retry(self.provider, "tiny", code, "run", task, issue, tried, initial=True)
 
+    def test_guard_empty_pop(self):
+        source = "def run(a):\n    items = sorted(a)\n    x = items.pop()\n    return {x: 1}\n"
+        task = "Return an empty dictionary for no items"
+        issue = "x = items.pop()\nIndexError: pop from empty list"
+        patch, _, _ = self.edit(source, task, '"dict"', issue=issue)
+        self.assertEqual(patch, source.replace("    x =", "    if not items:\n        return {}\n    x ="))
+        for failure in [issue.replace("items", "other"), "IndexError: pop from empty list"]:
+            self.assertIsNone(self.edit(source, task, issue=failure))
+            self.provider.generate.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.edit(source, task, '"list"', issue=issue)
+
+    def test_guard_integer_length(self):
+        source = "def run(key):\n    if len(key) == 1:\n        return True\n"
+        task = "Cache integer keys and single-character strings"
+        issue = "if len(key) == 1:\nTypeError: object of type 'int' has no len()"
+        patch, _, _ = self.edit(source, task, '"integer"', issue=issue)
+        self.assertEqual(patch, source.replace("if len", "if isinstance(key, int) or len"))
+        for other in [source.replace("run(key)", "run(key, int)"),
+                      source.replace("== 1", "== 2"), source.replace("key", "value")]:
+            self.assertIsNone(self.edit(other, task, issue=issue))
+            self.provider.generate.assert_not_called()
+        with self.assertRaisesRegex(ValueError, "declined"):
+            self.edit(source, task, '"unknown"', issue=issue)
+
     def test_regex_newlines(self):
         source = 'import re\r\ndef run(s):\r\n    return re.match(r"(.*)", s)\r\n'
         task = "Keep newlines in the result"

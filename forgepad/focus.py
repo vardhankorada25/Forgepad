@@ -833,6 +833,12 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     from .core import clean
     if len(task) > 2000:
         return None
+    if initial and not tried and ("IndexError: pop from empty list" in issue
+                                  or "TypeError: object of type 'int' has no len()" in issue):
+        from .predicates import collection_guard
+        choice = collection_guard(provider, model, Focus(source, symbol), task, issue)
+        if choice:
+            return choice
     if initial and not tried and "AssertionError:" in issue:
         from .predicates import boundary_edit, regex_edit
         span = Focus(source, symbol)
