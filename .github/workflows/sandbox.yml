@@ -53,6 +53,7 @@ jobs:
           python argument_check.py --controls-only
           python guard_check.py --controls-only
           python protocol_check.py --controls-only
+          python return_check.py --controls-only
   integrations:
     runs-on: ubuntu-latest
     timeout-minutes: 10

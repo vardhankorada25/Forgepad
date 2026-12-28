@@ -231,3 +231,42 @@ class Predicates(unittest.TestCase):
         for code in (source.replace("{host}", "{host!r}"), source.replace("{host}", "{host.name}"),
                      source.replace("return table", "table[f'http://*{other}'] = None")):
             self.assertIsNone(self.edit(code, task, issue=issue))
+
+    def test_url_proof(self):
+        code = "def run(x):\n    return escape(quote(x))\n"
+        task = "Return URL with literal query separators"
+        error = "AssertionError: 'x&amp;y' != 'x&y'"
+        patch, cost, _ = self.edit(code, task, issue=error)
+        self.assertEqual(patch, code.replace("escape(quote(x))", "quote(x)"))
+        self.assertEqual(cost, 0)
+        self.assertIsNone(self.edit(code, task, issue=error.replace("x&y", "z&y")))
+        self.assertIsNone(self.edit(code.replace("quote", "format"), task, issue=error))
+        self.assertIsNone(self.edit(code, task, issue=error, tried=(patch,)))
+
+    def test_lookup_pair(self):
+        code = """def run(key):
+    try:
+        item = get(key)
+    except LookupError:
+        return key
+    if item is None:
+        return key
+    return item
+"""
+        task = "Return None on lookup errors and missing items"
+        issue = "AssertionError: 'abc' is not None"
+        patch, cost, _ = self.edit(code, task, issue=issue)
+        self.assertEqual(patch, code.replace("return key", "return None"))
+        self.assertEqual(cost, 6)
+        from forgepad.focus import RejectedFunction
+        with self.assertRaises(RejectedFunction) as rejected:
+            self.edit(code, task, '"abstain"', issue=issue)
+        self.assertEqual(rejected.exception.tokens, 6)
+        for changed in (code.replace("get(key)", "get(other)"),
+                        code.replace("item is None", "other is None"),
+                        code.replace("item is None", "item is None and flag")):
+            self.assertIsNone(self.edit(changed, task, issue=issue))
+            self.provider.generate.assert_not_called()
+        self.assertIsNone(self.edit(code, task, issue=issue, tried=(patch,)))
+        self.assertIsNone(self.edit(code.replace("return key", "return other", 1), task, issue=issue))
+        self.assertIsNone(self.edit(code, task, issue="AssertionError: wrong"))

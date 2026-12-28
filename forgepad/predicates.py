@@ -201,7 +201,7 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
             return menu["version"], 0, "versioned path fallback"
         if len(menu) == 1:
             method = {"configuration": "configuration lookup", "container": "container type guard",
-                      "qualified": "qualified key guard"}.get(
+                      "url": "URL encoding", "qualified": "qualified key guard"}.get(
                 next(iter(menu)), "quote membership guard")
             return next(iter(menu.values())), 0, method
         answer, tokens = provider.generate(model, [
@@ -211,6 +211,9 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
         key = json.loads(answer)
         if not isinstance(key, str) or key not in menu:
             raise ValueError("Invalid predicate choice")
+        if key == "abstain":
+            from .focus import RejectedFunction
+            raise RejectedFunction("Model declined lookup repair", tokens)
         return menu[key], tokens, "model predicate selection"
 
     if failed_type:
@@ -238,6 +241,57 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
             return None
         original, = hits
         return select({"container": [(original, f"({original.id}, {failed_type})")]}, "")
+
+    # Only unwrap a URL encoder when HTML escaping accounts for the entire mismatch.
+    tail = root.body[-1]
+    if (isinstance(tail, ast.Return) and re.search(r"\bURL\b", task, re.I)
+            and re.search(r"\bliteral (?:query separators|ampersands)\b", task, re.I)):
+        call = tail.value
+        diff = re.findall(r"(?m)^AssertionError: '([^'\n]+)' != '([^'\n]+)'$", issue)
+        if (len(diff) == 1 and "&amp;" in diff[0][0]
+                and diff[0][0].replace("&amp;", "&") == diff[0][1]
+                and isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                and call.func.id == "escape" and not call.keywords and len(call.args) == 1
+                and isinstance(call.args[0], ast.Call) and isinstance(call.args[0].func, ast.Name)
+                and call.args[0].func.id in {"quote", "quote_plus", "urlencode"}):
+            return select({"url": [(call, ast.unparse(call.args[0]))]}, "")
+
+    # Pair exception and absent-result paths only when both echo the same input.
+    if (re.search(r"\blookup", task, re.I) and re.search(r"\berrors?\b", task, re.I)
+            and re.search(r"\bmissing\b", task, re.I)
+            and re.search(r"(?m)^AssertionError: '.+' is not None$", issue)):
+        params = {arg.arg for arg in root.args.args + root.args.posonlyargs}
+        for attempt, guard in zip(root.body, root.body[1:]):
+            if (not isinstance(attempt, ast.Try) or len(attempt.handlers) != 1
+                    or attempt.finalbody or attempt.orelse or not isinstance(guard, ast.If)):
+                continue
+            handler = attempt.handlers[0].body
+            if len(handler) != 1 or len(guard.body) != 1:
+                continue
+            nodes = [handler[0], guard.body[0]]
+            if not all(isinstance(n, ast.Return) and isinstance(n.value, ast.Name)
+                       and n.value.id in params for n in nodes):
+                continue
+            name = nodes[0].value.id
+            stmt = attempt.body[0]
+            if (len(attempt.body) != 1 or not isinstance(stmt, ast.Assign)
+                    or len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name)
+                    or not isinstance(stmt.value, ast.Call)
+                    or not any(isinstance(a, ast.Name) and a.id == name for a in stmt.value.args)
+                    or attempt.handlers[0].name == name or nodes[1].value.id != name
+                    or any(isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)
+                           for n in ast.walk(root))):
+                continue
+            test = guard.test
+            if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or):
+                test = test.values[0]
+            if (isinstance(test, ast.Compare) and len(test.ops) == 1
+                    and isinstance(test.left, ast.Name) and test.left.id == stmt.targets[0].id
+                    and isinstance(test.ops[0], ast.Is) and isinstance(test.comparators[0], ast.Constant)
+                    and test.comparators[0].value is None):
+                return select({"None": [(n.value, "None") for n in nodes],
+                               "abstain": []},
+                              "Return None for both errors and missing results, or abstain if unclear?")
 
     attributes = attribute_options(root, task)
     if attributes:

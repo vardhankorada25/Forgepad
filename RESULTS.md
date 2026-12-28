@@ -1,3 +1,20 @@
+# Forgepad 0.10.10 preview
+
+## Return values and URL encoding
+
+Run `python return_check.py` with Python WASI and local Qwen2.5-Coder 0.5B. Use `--controls-only` to skip generation or `--cache DIRECTORY` for eight SHA-256 checked package-version.whl files. The runner checks that the older function fails both sets of assertions and the newer one passes both before scoring.
+
+| Extracted function | Versions | 0.10.9 | 0.10.10 first candidate |
+| --- | --- | --- | --- |
+| Mistune escape_url | 3.0.0 to 3.1.3 | Rejected | A rule removed redundant HTML escaping when it explained the complete assertion difference. Checks included entities, Unicode and percent escapes. |
+| pytest search_pypath | 7.4.0 to 8.4.1 | Rejected | Qwen chose to return None on both lookup failures. Checks covered exceptions, namespace and absent origins, modules and packages. |
+| Click add_completion_class | 8.1.3 to 8.2.1 | Unmeasured | Qwen generated a working class return and preserved alias registration. |
+| Babel get_era_names | 2.12.1 to 2.17.0 | Unmeasured | Qwen selected a locale fallback that also passed checks for explicit locale and width. |
+
+The two development cases improved from 0/2 to 2/2. Click and Babel were additional checks with no case-specific changes. Babel resembles an earlier locale exercise. All four passed separate assertions hidden from the repair prompt. One fix was deterministic, two were constrained selections and one was model-generated code.
+
+These are selected historical behavior changes, including decorator support, with small helper substitutes and author-written tests. They measure function behavior only. The original signatures stay in place, so annotations may still disagree with the new returns. Full upstream suites, static types and broad model accuracy remain unverified.
+
 # Forgepad 0.10.9 preview
 
 ## Object attributes, path conversion and URL keys

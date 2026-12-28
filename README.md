@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.9 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.10 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -11,10 +11,15 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
 
-**0.10.9 repair checks** · Three historical function tests from Starlette, pytest and HTTPX ran in the Python WASI sandbox.
+**0.10.10 repair checks** in Python WASI with Qwen2.5-Coder 0.5B
 
-`#######-------------` **1/3 passed before changes**  
-`####################` **3/3 passed after changes** · Two local Qwen selections and one rule. [Test details and limitations](RESULTS.md)
+`--------------------` **0/2 before** on Mistune and pytest
+
+`####################` **2/2 after** on the same cases, one rule and one model choice
+
+`####################` **2/2 additional checks** on Click and Babel without a prior baseline
+
+These are isolated functions. [See the evidence and limitations](RESULTS.md).
 
 `##################--` **21/24 queries found the target file in the top three**  
 `##############------` **17/24 returned the expected definition first**
