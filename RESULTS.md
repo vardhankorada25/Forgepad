@@ -1,3 +1,24 @@
+# Forgepad 0.10.18 preview
+
+## Duplicate visits and three other Python release comparisons
+
+The [previous SDK](https://github.com/vardhankorada25/Forgepad/commit/cf78b7273db34076255bb531c252b1f36d4df407) returned unchanged functions for both initial tasks. The new repair looks for a single yield followed by adding the same variable to a local set. Qwen2.5-Coder 0.5B chooses the loop action. Only a decision to continue permits the proposed guard. The first prompt failed on NLTK. Rewording the question and dropping the redundant yield choice produced the passing proposal.
+
+| Package | Versions | Earlier files staged | Result |
+| --- | --- | ---: | --- |
+| NLTK | 3.6.7 to 3.9.1 | 328 | Passed after tuning. The walk visits each node once even with repeated edges. Depth limits still apply. |
+| mypy | 1.0.0 to 1.15.0 | 161 | Missed. The two-attempt budget ended without a verified true division branch. Upstream also widened the return annotation, which scoped repairs preserve. |
+| Dask | 2022.12.1 to 2024.12.1 | 90 | Passed after tuning. Zero overlap on the requested side should return False. |
+| Keras | 3.0.0 to 3.9.0 | 482 | Passed after tuning. Scalar tile repeats should reach the backend as a tuple. |
+
+Dask and Keras were new to the Forgepad benchmark. The first frozen build, including the NLTK change, left both functions unchanged (0/2). Only then did we add model-guided sequence edits. One handles an explicit sentinel in place of appending an empty slice in a loop fallback. The other wraps a named integer argument before forwarding it by keyword. Retests are development results. All four tasks are now known examples. Prior exposure during model training is unknown. The small samples cannot establish a general success rate.
+
+The harness checks SHA-256 digests and stages filtered package snapshots. Both focused tests fail on each older release and pass on the later release in WASI. The local model receives the task, file and function with at most two attempts. A separate test checks any proposal that passes the visible test. No automatic fault localization or full upstream suites are included.
+
+NLTK skips package startup. The mypy fixture substitutes import-only node types. For Dask and Keras the harness extracts the original function verbatim and replaces surrounding imports with minimal scaffolding. Keras records backend arguments without running PyTorch. Staged files include these substitutes. The first harness used a literal newline escape in the extracted modules, so both controls failed before repair. The corrected harness reran the controls before scoring.
+
+Run `python graph_check.py --controls-only` for release checks or `python graph_check.py` for local Ollama. Add `--project nltk` to select one or `--cache DIRECTORY` to use existing wheels. A missed repair produces a nonzero exit status. Hosted CI runs the controls only.
+
 # Forgepad 0.10.17 preview
 
 ## Historical regressions in three larger Python packages

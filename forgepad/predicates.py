@@ -7,6 +7,128 @@ import re
 from .core import clean
 
 
+def sequence_edit(provider, model, span, task, issue):
+    """Match an explicit sentinel or scalar conversion to one sequence operation."""
+    if (not re.search(r"(?m)^AssertionError:", issue) or clean(task) != task
+            or clean(span.body) != span.body or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)):
+        return None
+    root = span.node
+    nodes = list(ast.walk(root))
+    if any(n is not root and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                           ast.ClassDef, ast.Lambda)) for n in nodes):
+        return None
+    empty = re.search(r"\breturn (False|None|True)\b.*\bempty slice\b", task, re.I)
+    scalar = re.search(r"\bconvert integer ([a-z_]\w*) to a one-element (tuple|list)\b", task, re.I)
+    if bool(empty) == bool(scalar):
+        return None
+    rows = span.body.splitlines(keepends=True)
+    if empty:
+        # Limit the substitution to a fallback branch in a slice-building loop.
+        targets = [n.orelse[0] for n in nodes if isinstance(n, ast.If) and len(n.orelse) == 1
+                   and isinstance(n.orelse[0], ast.Expr)
+                   and re.fullmatch(r"\w+\.append\(slice\(0, 0\)\)", ast.unparse(n.orelse[0]))]
+        if len(targets) != 1 or not any(targets[0] in ast.walk(n) for n in root.body
+                                        if isinstance(n, ast.For)):
+            return None
+        stmt = targets[0]
+        expected = empty[1].capitalize()
+        choices = ("False", "None", "True", "unknown")
+        question = "What should be returned?"
+    else:
+        name, expected = scalar[1], scalar[2].lower()
+        args = {a.arg for a in root.args.args + root.args.posonlyargs + root.args.kwonlyargs}
+        if (name not in args or args & {"int", "isinstance"}
+                or any(isinstance(n, ast.Name) and n.id in {"int", "isinstance"}
+                       and not isinstance(n.ctx, ast.Load) for n in nodes)):
+            return None
+        targets = [n for n in root.body if isinstance(n, ast.Return) and isinstance(n.value, ast.Call)
+                   and any(isinstance(k.value, ast.Name) and k.value.id == name
+                           for k in n.value.keywords)]
+        if len(targets) != 1 or any(isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+                                    and n.func.id == "isinstance" and n.args
+                                    and ast.unparse(n.args[0]) == name for n in nodes):
+            return None
+        stmt = targets[0]
+        choices = ("tuple", "list", "set", "unknown")
+        question = "Choose the container type."
+    pos = stmt.lineno - root.lineno
+    row = rows[pos]
+    indent = row[:stmt.col_offset]
+    if not indent.isspace() or stmt.lineno != stmt.end_lineno or row[stmt.end_col_offset:].strip():
+        return None
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=task + "\n" + question)], choices=choices)
+    if json.loads(answer) != expected:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined sequence edit", tokens)
+    nl = "\r\n" if row.endswith("\r\n") else "\n"
+    if empty:
+        rows[pos] = f"{indent}return {expected}{nl}"
+    else:
+        value = f"({name},)" if expected == "tuple" else f"[{name}]"
+        step = "\t" if indent.endswith("\t") else "    "
+        rows.insert(pos, f"{indent}if isinstance({name}, int):{nl}{indent}{step}{name} = {value}{nl}")
+    return span.merge("".join(rows)), tokens, "model sequence edit"
+
+
+def visited_guard(provider, model, span, task, issue):
+    """Guard a yield immediately followed by recording the same value in a set."""
+    if (not re.search(r"(?m)^AssertionError:", issue)
+            or not re.search(r"\bskip (?:already )?(?:visited|seen)\b", task, re.I)
+            or not re.search(r"\byield(?:ing)?\b", task, re.I)
+            or re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)
+            or clean(task) != task or clean(span.body) != span.body):
+        return None
+    root = span.node
+    nodes = list(ast.walk(root))
+    if any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef))
+           and n is not root for n in nodes):
+        return None
+    if sum(isinstance(n, (ast.Yield, ast.YieldFrom)) for n in nodes) != 1:
+        return None
+    for index, loop in enumerate(root.body):
+        if not isinstance(loop, (ast.For, ast.While)):
+            continue
+        for stmt, after in zip(loop.body, loop.body[1:]):
+            if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Yield)
+                    and isinstance(stmt.value.value, ast.Name) and isinstance(after, ast.Expr)):
+                continue
+            item = stmt.value.value.id
+            call = after.value
+            if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+                    and call.func.attr == "add" and isinstance(call.func.value, ast.Name)
+                    and len(call.args) == 1 and isinstance(call.args[0], ast.Name)
+                    and call.args[0].id == item and not call.keywords):
+                return None
+            seen = call.func.value.id
+            if (not any(isinstance(n, ast.Assign) and ast.unparse(n) == f"{seen} = set()"
+                        for n in root.body[:index])
+                    or sum(isinstance(n, ast.Name) and n.id == seen
+                           and isinstance(n.ctx, (ast.Store, ast.Del)) for n in nodes) != 1
+                    or any(isinstance(n, ast.Compare) and ast.unparse(n) == f"{item} in {seen}"
+                           for n in ast.walk(loop))):
+                return None
+            lines = span.body.splitlines(keepends=True)
+            pos = stmt.lineno - root.lineno
+            indent = lines[pos][:stmt.col_offset]
+            if not indent.isspace() or stmt.lineno == after.lineno:
+                return None
+            choices = ("continue", "break", "unknown")
+            answer, tokens = provider.generate(model, [
+                dict(role="system", content="Return one JSON string from the allowed choices."),
+                dict(role="user", content=task + "\nWhat should happen on a duplicate?")
+            ], choices=choices)
+            if json.loads(answer) != "continue":
+                from .focus import RejectedFunction
+                raise RejectedFunction("Model declined duplicate guard", tokens)
+            nl = "\r\n" if lines[pos].endswith("\r\n") else "\n"
+            step = "\t" if indent.endswith("\t") else "    "
+            lines.insert(pos, f"{indent}if {item} in {seen}:{nl}{indent}{step}continue{nl}")
+            return span.merge("".join(lines)), tokens, "model visited guard"
+    return None
+
+
 def text_boundary(provider, model, span, task, issue):
     """Limit a text repair to one unambiguous boundary operation."""
     hint = task.lower()
