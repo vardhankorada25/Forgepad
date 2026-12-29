@@ -7,6 +7,67 @@ import re
 from .core import clean
 
 
+def text_boundary(provider, model, span, task, issue):
+    """Limit a text repair to one unambiguous boundary operation."""
+    hint = task.lower()
+    if (not re.search(r"(?m)^AssertionError:", issue)
+            or clean(task) != task or clean(span.body) != span.body
+            or re.search(r"\b(?:not|never|avoid|don't|except)\b", hint)):
+        return None
+    trim = re.search(r"\b(?:strip|remove|trim) trailing whitespace\b", hint)
+    edge = re.search(r"\bonly (?:as a |at the )?(prefix|suffix)\b", hint)
+    if bool(trim) == bool(edge):
+        return None
+    rows = span.body.splitlines(keepends=True)
+    candidates = []
+    for n in ast.walk(span.node):
+        if n is not span.node and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                                  ast.Lambda, ast.ClassDef)):
+            return None
+        if trim and isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Slice):
+            cut = n.slice
+            if (cut.step or not cut.upper or ast.unparse(cut.upper) != "-1"
+                    or n.lineno != n.end_lineno or "newline" not in hint
+                    or not isinstance(n.value, (ast.Name, ast.Subscript))):
+                continue
+            row = rows[n.lineno - span.node.lineno].encode()
+            if row[cut.upper.col_offset:n.end_col_offset] != b"-1]":
+                continue
+            candidates.append((n, cut.upper.col_offset, b"].rstrip()"))
+        if (edge and isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                and n.func.attr == "replace" and isinstance(n.func.value, ast.Name)
+                and len(n.args) == 2 and not n.keywords and n.lineno == n.end_lineno
+                and all(isinstance(a, ast.Constant) and type(a.value) is str for a in n.args)
+                and n.args[0].value and n.args[0].value in task and not n.args[1].value):
+            row = rows[n.lineno - span.node.lineno].encode()
+            start = n.func.value.end_col_offset
+            if not row[start:n.end_col_offset].startswith(b".replace("):
+                continue
+            arg = row[n.args[0].col_offset:n.args[0].end_col_offset]
+            candidates.append((n, start, b".remove" + edge[1].encode() + b"(" + arg + b")"))
+    if len(candidates) != 1:
+        return None
+    node, start, replacement = candidates[0]
+    if edge:
+        expected = "remove" + edge[1]
+        choices = ("removeprefix", "removesuffix", "replace", "unknown")
+        question = "Choose the required Python string method."
+    else:
+        expected = "trailing whitespace"
+        choices = ("prefix", "suffix", "trailing whitespace", "unknown")
+        question = "What should be removed?"
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=task + "\n" + question)], choices=choices)
+    if json.loads(answer) != expected:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined boundary edit", tokens)
+    pos = node.lineno - span.node.lineno
+    row = rows[pos].encode()
+    rows[pos] = (row[:start] + replacement + row[node.end_col_offset:]).decode()
+    return span.merge("".join(rows)), tokens, "model text boundary"
+
+
 def missing_edit(provider, model, span, task, issue):
     """Only insert a guard if both the failure and requested fallback are clear."""
     hint = task.lower()

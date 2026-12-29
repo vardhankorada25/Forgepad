@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.16 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.17 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,16 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.17 local repair evaluation** with Qwen2.5-Coder 0.5B
+
+`--------------------` **0/2** on Ansible and IPython with the previous SDK
+
+`####################` **2/2** on those same cases after tuning
+
+`####################` **1/1** on Moto, selected after tuning with no further SDK changes
+
+The file, function and desired behavior were supplied. [See the test design and limits](RESULTS.md).
 
 **0.10.16 local repair evaluation** with Qwen2.5-Coder 0.5B
 

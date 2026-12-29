@@ -1,3 +1,19 @@
+# Forgepad 0.10.17 preview
+
+## Historical regressions in three larger Python packages
+
+| Project | Releases | Older snapshot files | Qwen2.5-Coder 0.5B result |
+| --- | --- | ---: | --- |
+| ansible-core | 2.13.0 to 2.18.0 | 372 | Unchanged with 0.10.16, passed after tuning. Remove a leading prefix once and keep the later substitution. |
+| IPython | 7.16.0 to 8.34.0 | 212 | Unchanged with 0.10.16, passed after tuning. Trim trailing whitespace without losing the last character of a header. |
+| Moto | 4.0.0 to 5.0.0 | 628 | Passed after the SDK freeze. Return an empty dictionary for JSON without either API marker. |
+
+The [previous SDK](https://github.com/vardhankorada25/Forgepad/commit/d724c795206aca7825eadc005da80e9803ea3ce6) ran the first two tasks before development. The retry now checks for a single matching expression and asks the local model to select a string operation. Python builds the edit only when that choice agrees with the request. Moto was selected after freezing the SDK. One independent example cannot establish general accuracy or whether a model saw the source during training.
+
+Each older release failed both focused tests and its later release passed both in Python WASI. Each task supplied a file, function and description with up to two attempts. Only a proposal passing the visible test can run the separate assertions. The harness also checks that the fixture stays unchanged. These are filtered package snapshots with simplified imports, excluding Ansible's modules subtree and using stubs for Moto's optional imports. Counts include scaffolding. They measure targeted repair without automatic localization or full upstream test suites.
+
+Run `python lines_check.py --controls-only` to compare pinned releases or `python lines_check.py` for local Ollama repairs. Use `--cache DIRECTORY` for previously downloaded wheels. Hosted CI runs only the controls for these cases.
+
 # Forgepad 0.10.16 preview
 
 ## Four historical Python regressions
