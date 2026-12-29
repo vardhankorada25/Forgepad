@@ -227,7 +227,8 @@ class Client:
         return detect(self._project, timeout, cancelled)
 
     def debug(self, path, task, *, profile="cases", attempts=2, approve_container=None,
-              timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None):
+              timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None,
+              allow_float_return=False):
         from .sandbox import validator
         self._check()
         self._pending = None
@@ -250,7 +251,8 @@ class Client:
             if on_check:
                 on_check(issue)
             return issue
-        proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol, cancelled=cancelled)
+        proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol, cancelled=cancelled,
+                               allow_float_return=allow_float_return is True and profile == "wasi")
         if proposal is not None:
             self._verify = check.verify
         return proposal
@@ -265,7 +267,7 @@ class Client:
         return self._pending
 
     def repair(self, path: str, task: str, validate: Callable[[str], str | None],
-               *, attempts: int = 2, symbol=None, cancelled=None) -> Proposal | None:
+               *, attempts: int = 2, symbol=None, cancelled=None, allow_float_return=False) -> Proposal | None:
         """A trusted static validator returns None on success or a diagnostic."""
         self._check()
         self._pending = None
@@ -303,7 +305,8 @@ class Client:
             try:
                 before,candidate,tokens,self.repair_method = repair_candidate(
                     self._project, self._route, repair_model, path, task, issue, original, current,
-                    symbol, tried=tried, retry=retry and repair_model == self.model)
+                    symbol, tried=tried, retry=retry and repair_model == self.model,
+                    allow_float_return=allow_float_return)
                 if repair_model != self.model:
                     self.repair_method += " (" + repair_model + ")"
             except RejectedFunction as exc:

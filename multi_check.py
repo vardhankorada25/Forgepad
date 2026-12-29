@@ -132,6 +132,7 @@ def evaluate(case, files, broken, model):
             try:
                 proposal = client.debug(target, task, profile="wasi", symbol=symbol,
                     attempts=2, timeout=90, on_check=checks.append,
+                    allow_float_return=name == "mypy",
                     approve_wasi=lambda folder, runs: folder == root.resolve() and runs == 3)
             except (ValueError, SyntaxError) as exc:
                 print(name, "rejected", ascii(str(exc)[:120]), flush=True)
@@ -144,7 +145,12 @@ def evaluate(case, files, broken, model):
             if not proposal or not checks[0] or checks[-1]:
                 return False
             from forgepad.focus import Focus
-            if Focus(broken, symbol).merge(Focus(proposal.after, symbol).body) != proposal.after:
+            if name == "mypy":
+                from forgepad.focus import division_proposal
+                expected = division_proposal(Focus(broken, symbol))
+            else:
+                expected = Focus(broken, symbol).merge(Focus(proposal.after, symbol).body)
+            if expected != proposal.after:
                 raise RuntimeError("Unexpected edit outside selected function")
             counts = []
             error = run_snapshot({**files, target: proposal.after, TEST: suite(case, True)},

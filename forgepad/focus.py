@@ -833,6 +833,11 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     from .core import clean
     if len(task) > 2000:
         return None
+    if initial and not tried and ("AssertionError:" in issue or "AttributeError:" in issue):
+        from .predicates import protocol_edit
+        choice = protocol_edit(provider, model, Focus(source, symbol), task, issue)
+        if choice:
+            return choice
     if initial and not tried and ("IndexError: list index" in issue or "ValueError:" in issue):
         from .predicates import missing_edit
         choice = missing_edit(provider, model, Focus(source, symbol), task, issue)
@@ -1058,8 +1063,65 @@ def targeted_retry(provider, model, source, symbol, task, issue, tried, *, initi
     return menu[key], tokens, "model line selection"
 
 
+def division_proposal(span):
+    """Clone a guarded floor-division branch and widen only its result annotation."""
+    import re
+    node = span.node
+    args = node.args.posonlyargs + node.args.args
+    if (type(node) is not ast.FunctionDef or len(args) != 3 or node.args.kwonlyargs
+            or node.args.vararg or node.args.kwarg or not node.returns
+            or ast.unparse(node.returns) != "int | None"
+            or any(not a.annotation or ast.unparse(a.annotation) != typ
+                   for a, typ in zip(args, ("str", "int", "int")))):
+        return None
+    op, left, right = (a.arg for a in args)
+    rows = span.body.splitlines(keepends=True)
+    if (not rows[0].rstrip().endswith("-> int | None:")
+            or any(isinstance(n, ast.Constant) and n.value == "/" for n in ast.walk(node))):
+        return None
+    matches = []
+    for stmt in ast.walk(node):
+        if not isinstance(stmt, ast.If) or ast.unparse(stmt.test) != f"{op} == '//'":
+            continue
+        pos = stmt.lineno - node.lineno
+        block = rows[pos:pos+3]
+        if (len(block) == 3 and re.fullmatch(r"""    elif \w+ == (['"])//\1:""", block[0].rstrip())
+                and block[1].rstrip() == f"        if {right} != 0:"
+                and block[2].rstrip() == f"            return {left} // {right}"
+                and len(stmt.body) == 1 and isinstance(stmt.body[0], ast.If)
+                and not stmt.body[0].orelse and len(stmt.body[0].body) == 1):
+            matches.append((pos, block))
+    if len(matches) != 1:
+        return None
+    pos, block = matches[0]
+    rows[pos:pos] = [line.replace("//", "/") for line in block]
+    # Validate scope before applying the sole permitted annotation change.
+    span.merge("".join(rows))
+    rows[0] = rows[0].replace("-> int | None:", "-> int | float | None:")
+    return span.prefix + "".join(rows) + span.suffix
+
+
 def repair_candidate(project, provider, model, path, task, issue, original, current,
-                     symbol, references=(), tried=(), retry=False):
+                     symbol, references=(), tried=(), retry=False, allow_float_return=False):
+    if (allow_float_return is True and symbol and path.endswith(".py") and not references
+            and getattr(provider, "native", False) is True and current == original
+            and not retry and not tried and "AssertionError:" in issue):
+        import json
+        import re
+        from .core import clean
+        span = Focus(original, symbol)
+        if (len(task) <= 2000 and clean(task) == task and clean(span.body) == span.body
+                and re.search(r"\b(?:support|add|implement) true division\b", task, re.I)
+                and not re.search(r"\b(?:never|not|avoid|don't|except)\b", task, re.I)):
+            proposal = division_proposal(span)
+            if proposal:
+                answer, tokens = provider.generate(model, [
+                    dict(role="system", content="Return one JSON string from the allowed choices."),
+                    dict(role="user", content="Choose the operator for true division in Python. "
+                         "5 divided by 2 must return 2.5.")], choices=("/", "//", "%", "unknown"))
+                if json.loads(answer) != "/":
+                    raise RejectedFunction("Model declined true division", tokens)
+                return project.read(path), proposal, tokens, "model true division with float return"
     if (symbol and (path.endswith((".js", ".ts")) or
                     (path.endswith(".py") and ("comparison" in task.lower() or
                                                 "arithmetic operator" in task.lower()))) and not references

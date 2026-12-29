@@ -1,5 +1,5 @@
 """Forgepad local development assistant."""
 from .sdk import Client, Proposal
 
-__version__ = "0.10.18"
+__version__ = "0.10.19"
 __all__ = ["Client", "Proposal"]

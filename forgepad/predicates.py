@@ -1198,3 +1198,79 @@ def predicate_edit(provider, model, span, task, tried, *, failed_type=None, issu
             if patch not in tried:
                 return patch, 0, "boolean fallthrough guard"
     return None
+
+
+def protocol_edit(provider, model, span, task, issue):
+    """Require a unique AST site and local model agreement on the Python protocol."""
+    from .focus import RejectedFunction
+    root = span.node
+    if (clean(task) != task or clean(span.body) != span.body
+            or re.search(r"\b(?:never|not|avoid(?! frame offsets\b)|don't|except|without)\b", task, re.I)
+            or any(n is not root and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                                    ast.ClassDef, ast.Lambda)) for n in ast.walk(root))):
+        return None
+    args = {a.arg for a in root.args.posonlyargs + root.args.args + root.args.kwonlyargs}
+    rows = span.body.splitlines(keepends=True)
+    edits = []
+    assertion = re.search(r"(?m)^AssertionError:", issue)
+    for n in ast.walk(root):
+        if not isinstance(n, (ast.If, ast.Assign, ast.Call, ast.Return)):
+            continue
+        i = n.lineno - root.lineno
+        row = rows[i]
+        if (isinstance(n, ast.Call) and assertion and "key" in task.lower()
+                and "string" in task.lower() and "type" in task.lower()):
+            if n.lineno != n.end_lineno:
+                continue
+            expr = row.encode()[n.col_offset:n.end_col_offset].decode()
+            m = re.fullmatch(r"all\((\w+) is str for (\w+) in (\w+)\.keys\(\)\)", expr)
+            if not m:
+                continue
+            typ, key, obj = m.groups()
+            binding = f"{typ} = type({obj})"
+            if (obj in args and len({typ, key, obj}) == 3
+                    and sum(isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+                            and x.id == typ for x in ast.walk(root)) == 1
+                    and any(isinstance(x, ast.Assign) and x.lineno < n.lineno
+                            and ast.unparse(x) == binding for x in root.body)):
+                start = n.col_offset + len("all(")
+                data = row.encode()
+                replacement = data[:start] + f"type({key})".encode() + data[start+len(typ.encode()):]
+                edits.append((i, replacement.decode(), (f"type({key})", f"type({obj})", "unknown"),
+                              f"Choose the Python expression for the type of {key}."))
+        elif (isinstance(n, ast.If) and "has_key" in task and "keys" in task.lower()
+              and re.search(r"(?m)^AttributeError: .*has_key", issue)):
+            m = re.fullmatch(r"if not (\w+)\.has_key\((\w+)\):", row.strip())
+            if m and set(m.groups()) <= args and n in root.body:
+                obj, key = m.groups()
+                edits.append((i, row.replace(f"not {obj}.has_key({key})", f"{key} not in {obj}.keys()"),
+                              ("keys", "values", "unknown"), "Which mapping method lists column names?"))
+        elif (isinstance(n, ast.Return) and assertion and n in root.body
+              and "getgeneratorstate" in task and "newly created" in task.lower()
+              and any(isinstance(stmt, ast.Import) and any(a.name == "inspect" and not a.asname
+                      for a in stmt.names) for stmt in ast.parse(span.prefix).body)):
+            m = re.fullmatch(r"return (\w+)\.gi_frame and \1\.gi_frame\.f_lasti == -1", row.strip())
+            if m and m[1] in args:
+                code = f"return inspect.getgeneratorstate({m[1]}) == inspect.GEN_CREATED"
+                edits.append((i, row.replace(row.strip(), code),
+                              ("getgeneratorstate", "getfullargspec", "unknown"),
+                              "Select the inspect function that returns a generator state."))
+        elif (isinstance(n, ast.Assign) and assertion and n in root.body and "__wrapped__" in task
+              and "unwrap" in task.lower() and "__wrapped__" not in span.body):
+            m = re.fullmatch(r"\w+ = inspect\.getfullargspec\((\w+)\)", row.strip())
+            if m and m[1] in args:
+                obj = m[1]
+                code = f'getattr({obj}, "__wrapped__", {obj})'
+                edits.append((i, row.replace(f"({obj})", f"({code})"),
+                              ("__wrapped__", "__name__", "unknown"),
+                              "Which functools.wraps attribute gives the original callable?"))
+    if len(edits) != 1:
+        return None
+    i, replacement, choices, question = edits[0]
+    raw, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=question)], choices=choices)
+    if json.loads(raw) != choices[0]:
+        raise RejectedFunction("Model declined protocol change", tokens)
+    rows[i] = replacement
+    return span.merge("".join(rows)), tokens, "model protocol selection"

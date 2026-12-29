@@ -1,3 +1,24 @@
+# Forgepad 0.10.19 preview
+
+## True division and four new Python release comparisons
+
+The known mypy 1.0.0 case passed locally with Qwen2.5-Coder 0.5B and the new opt-in return type change. Both controls also passed against the 1.0.0 and 1.15.0 pair. The extra test checks the annotation, negative and integral results, zero divisors and unchanged operators. This is a focused constant-folding repair. Downstream compatibility with the full mypy project remains untested.
+
+| Project | Compared releases | Older snapshot modules | Behavior |
+| --- | --- | ---: | --- |
+| Distributed | 2022.12.1 to 2024.12.1 | 140 | Check each dictionary key's type and retain nested value checks |
+| Dagster | 1.3.0 to 1.9.0 | 512 | Test column membership using row keys and preserve false values |
+| Lightning | 2.0.0 to 2.4.0 | 412 | Inspect the original hook under a wraps decorator |
+| Celery | 5.2.0 to 5.5.0 | 142 | Distinguish fresh, started and closed generators without frame offsets |
+
+The first three tasks scored 0/3 before protocol-specific edits. Distributed exhausted the budget. Dagster and Lightning returned unchanged functions. After tuning, all three passed the visible and separate tests. The revised SDK then scored 0/1 on Celery, leaving the function unchanged. The first generator-specific edit was blocked by the phrase "Avoid frame offsets". Recognizing this constraint brought that retest to 1/1. These projects were new to this benchmark. Training exposure is unknown.
+
+The SDK uses syntax and task checks to construct a proposed edit and a local model to confirm a constrained choice. Prompt selection was part of tuning. For example, early prompts selected floor division or declined a generator state question. The current prompts ask for an operator or API. All five examples are now development cases. No general accuracy estimate follows from these retests.
+
+Run `python signature_check.py --controls-only` to verify the four pinned pairs, then omit the flag for local repair. Use `python graph_check.py --project mypy` for the earlier case. The harness supplies the file, function and task with up to two attempts. It runs focused checks in WASI, confirms the older release fails and the newer passes, then checks the proposal separately. It leaves the fixture unchanged. The model does not localize the fault.
+
+Module counts describe staged source after filtering. Package startup is bypassed. Lightning uses the original target module. The other three cases extract an original function with deferred annotations and Celery adds the inspect import. Cluster services, database integrations, training jobs and complete project suites were outside these tests.
+
 # Forgepad 0.10.18 preview
 
 ## Duplicate visits and three other Python release comparisons

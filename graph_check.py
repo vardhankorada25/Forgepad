@@ -39,6 +39,7 @@ CASES = HELD + [
 self.assertIsNone(parse('/', 1, 0))""",
      SIG + """self.assertEqual(parse('/', -7, 2), -3.5)
 self.assertIs(type(parse('/', 6, 2)), float)
+self.assertEqual(parse.__annotations__['return'], 'int | float | None')
 self.assertIsNone(parse('//', 4, 0))
 self.assertEqual(parse('//', -3, 2), -2)
 self.assertEqual(parse('%', 5, 3), 2)

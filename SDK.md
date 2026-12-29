@@ -1,4 +1,10 @@
-# Forgepad Python SDK 0.10.5
+# Forgepad Python SDK 0.10.19
+
+## Opting into a wider result type
+
+By default a focused Python repair preserves the return annotation. For a local WASI debug session, pass `allow_float_return=True` with `symbol` and a task asking to add true division. This permits one specific edit to a three-argument operator dispatcher taking a string and two integers. Forgepad can copy the guarded floor division branch, use true division in the copy and widen `int | None` to `int | float | None`. Review callers that rely on integer results before accepting the diff. The same option is available to `Client.repair` with a trusted validator. Use `Client.debug` with the WASI profile to execute untrusted Python tests.
+
+## Local generation limits
 
 Use `Client(root, max_local_requests=2)` to limit local generation attempts on a synchronous client. Inspect `client.local_requests_left` for the remaining count. The default is unlimited. Zero disables local generation. Failed attempts count, including failures during model discovery. Once exhausted, the next attempt raises PermissionError before any model connection. Rule-only proposals do not spend attempts. This setting applies to native Ollama and loopback endpoints. External routes retain their separate explicit approval and request limit.
 

@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.18 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.19 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,18 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.19 local repair evaluation** with Qwen2.5-Coder 0.5B
+
+`####################` **1/1** on the known mypy case with explicit permission to widen the return type
+
+`--------------------` **0/3** on Distributed, Dagster and Lightning before tuning
+
+`--------------------` **0/1** on Celery after the first three changes, before generator tuning
+
+`####################` **4/4** on those same cases after targeted changes
+
+[The results](RESULTS.md) separate first attempts from retests. Each task supplies the target and a behavior description. The model selects among constrained choices and Forgepad constructs the edits. These retests measure regression coverage.
 
 **0.10.18 local repair evaluation** with Qwen2.5-Coder 0.5B
 
