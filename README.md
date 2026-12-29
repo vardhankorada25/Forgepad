@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.15 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.16 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,16 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.16 local repair evaluation** with Qwen2.5-Coder 0.5B
+
+`--------------------` **0/3** on the first Robot Framework, Jedi and Pipenv attempts
+
+`####################` **3/3** on the same tasks after tuning
+
+`####################` **1/1** on Poetry, selected after tuning with no further SDK edits
+
+These are separate samples. The Poetry result is a single success on a related bug category. [See release pairs, controls and limits](RESULTS.md).
 
 **0.10.15 local repair evaluation** on NetworkX and FontTools
 

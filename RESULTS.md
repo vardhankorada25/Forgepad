@@ -1,4 +1,30 @@
-# Forgepad 0.10.15 preview
+# Forgepad 0.10.16 preview
+
+## Four historical Python regressions
+
+The local Qwen2.5-Coder 0.5B model ran with a two-attempt limit. The [initial build](https://github.com/vardhankorada25/Forgepad/commit/81f2dfdf3db3e178498f07b6d1cef1a11bb2add4) missed all three development cases. Each earlier snapshot failed both checks and the later release passed both. The SDK saw the file, function and task description. The separate assertions ran only after the proposed patch passed the visible test.
+
+| Project and versions | Files staged on older release | Initial result | After tuning |
+| --- | ---: | --- | --- |
+| Robot Framework 5.0 to 7.2.2 | 221 | Unchanged | Passed. Mixed-case UTF-8 names preserve text containing lone surrogates. Forced byte output still replaces them. |
+| Jedi 0.17.0 to 0.19.2 | 103 | Unchanged | Passed. Cutting before the first line returns an empty string and ordinary cuts still work. |
+| Pipenv 2022.12.19 to 2025.0.2 | 692 | Failed separate checks | Passed. None returns False while unsupported values still raise ValueError. |
+
+The SDK now offers a case conversion for one unambiguous comparison and guards for a missing Boolean input or an empty slice. The model chooses from bounded answers. The first uppercase conversion prompt failed on Robot Framework. A direct yes/no question about ignoring case worked.
+
+### Separate evaluation
+
+After tuning, we selected Poetry 1.4.0 to 2.1.1 (169 files staged) for a related case-insensitive Boolean normalization bug. The same SDK passed on the first evaluation using the ordinary model repair path. The bounded edit did not apply to the mix of numeric and alphabetic literals. The checks include mixed case, numeric strings, whitespace, and unsupported words. No repair code changed after selecting Poetry.
+
+This is one selected case, too small to estimate accuracy on other projects. The projects were new to these repair benchmarks. Prior model training exposure is unknown. All four are now development fixtures.
+
+### Reproduction
+
+With Python WASI configured, run `python missing_check.py --controls-only` and `python missing_check.py --model qwen2.5-coder:0.5b`. Use `--project poetry` for the separate evaluation. Use the initial build for the three earlier first-run cases. The harness verifies SHA-256 pins for PyPI wheels and supports `--cache DIR` with distribution-version.whl files.
+
+The tests run selected functions in disposable multi-module snapshots. Startup imports and unused dependencies are stubbed, with real Parso line splitting for Jedi and real Boolean constants for Pipenv. The 1,185 staged Python files include support files and stubs. Only the focused regression checks ran. No full upstream suite, automatic localization or multi-file patch success is implied.
+
+## Forgepad 0.10.15 preview
 
 ## Four larger Python fixtures in 0.10.15
 

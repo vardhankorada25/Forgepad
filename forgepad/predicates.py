@@ -7,6 +7,68 @@ import re
 from .core import clean
 
 
+def missing_edit(provider, model, span, task, issue):
+    """Only insert a guard if both the failure and requested fallback are clear."""
+    hint = task.lower()
+    if (clean(task) != task or clean(span.body) != span.body
+            or re.search(r"\b(?:never|not|don't|except|avoid)\b", hint)):
+        return None
+    root = span.node
+    rows = span.body.splitlines(keepends=True)
+    nl = "\r\n" if "\r\n" in span.body else "\n"
+    if (re.search(r"(?m)^IndexError: list index out of range$", issue)
+            and "return an empty string" in hint and re.search(r"\b(?:no|zero|empty)\b", hint)):
+        options = []
+        for i, stmt in enumerate(root.body):
+            if not (isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Subscript)):
+                continue
+            sub = stmt.targets[0]
+            if not (isinstance(sub.value, ast.Name) and ast.unparse(sub.slice) in ("-1", "0")
+                    and ast.unparse(sub) in issue):
+                continue
+            name = sub.value.id
+            writes = [n for prev in root.body[:i] for n in ast.walk(prev)
+                      if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Store)]
+            if len(writes) == 1 and any(isinstance(prev, ast.Assign) and prev.targets == writes
+                    and isinstance(prev.value, ast.Subscript) and isinstance(prev.value.slice, ast.Slice)
+                    for prev in root.body[:i]):
+                options.append((stmt, name))
+        if len(options) != 1:
+            return None
+        stmt, name = options[0]
+        condition, fallback = f"not {name}", "''"
+        choices = ("string", "list", "unknown")
+        question = "The slice is empty. What type should be returned?"
+    elif (re.search(r"(?m)^ValueError: [^\n]*\bNone$", issue)
+          and re.search(r"\breturn false (?:for|on|when given) none\b", hint)):
+        args = root.args
+        if (len(args.args + args.posonlyargs) != 1 or args.vararg or args.kwarg
+                or args.kwonlyargs or not any(isinstance(n, ast.Raise) and isinstance(n.exc, ast.Call)
+                and isinstance(n.exc.func, ast.Name) and n.exc.func.id == "ValueError"
+                for n in ast.walk(root))):
+            return None
+        name = (args.posonlyargs + args.args)[0].arg
+        stmt = root.body[1 if ast.get_docstring(root) is not None else 0]
+        condition, fallback = f"{name} is None", "False"
+        choices = ("False", "True", "unknown")
+        question = "Which Boolean should be returned specifically for None?"
+    else:
+        return None
+    pos = stmt.lineno - root.lineno
+    indent = rows[pos][:stmt.col_offset]
+    if not pos or not indent.isspace() or getattr(stmt, "decorator_list", None):
+        return None
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Return one JSON string from the allowed choices."),
+        dict(role="user", content=task + "\n" + question)], choices=choices)
+    if json.loads(answer) != choices[0]:
+        from .focus import RejectedFunction
+        raise RejectedFunction("Model declined missing input guard", tokens)
+    rows.insert(pos, f"{indent}if {condition}:{nl}{indent}{indent}return {fallback}{nl}")
+    return span.merge("".join(rows)), tokens, "model missing input guard"
+
+
 def case_edit(provider, model, span, task, issue):
     """Normalize a unique string comparison while retaining the original value."""
     hint = task.lower()
@@ -40,24 +102,23 @@ def case_edit(provider, model, span, task, issue):
         literals = right if isinstance(right, list) else [right]
         if (isinstance(left, ast.Name) and literals
                 and all(isinstance(x, ast.Constant) and isinstance(x.value, str)
-                        and x.value.isascii() and x.value.islower() for x in literals)):
-            matches.append((node, left))
+                        and x.value.isascii() for x in literals)
+                and (all(x.value.islower() for x in literals) or all(x.value.isupper() for x in literals))):
+            matches.append((left, literals[0].value.isupper()))
     if len(matches) != 1:
         return None
-    node, name = matches[0]
+    name, upper = matches[0]
     rows = span.body.splitlines(keepends=True)
     index = name.lineno - root.lineno
     row = rows[index].encode()
     at = name.end_col_offset
     # Preserve the input for other uses, including returned strings.
-    rows[index] = (row[:at] + b".lower()" + row[at:]).decode()
+    rows[index] = (row[:at] + (b".upper()" if upper else b".lower()") + row[at:]).decode()
     answer, tokens = provider.generate(model, [
         dict(role="system", content="Select the comparison mode as one JSON string."),
-        dict(role="user", content=task + "\nComparison: " + ast.unparse(node)
-             + "\nChoose lowercase to ignore case against lowercase literals, "
-               "exact to preserve case, or unknown.")],
-        choices=("lowercase", "exact", "unknown"))
-    if json.loads(answer) != "lowercase":
+        dict(role="user", content=task + "\nShould we ignore case? Answer yes, no, or unknown.")],
+        choices=("yes", "no", "unknown"))
+    if json.loads(answer) != "yes":
         from .focus import RejectedFunction
         raise RejectedFunction("Model declined case normalization", tokens)
     return span.merge("".join(rows)), tokens, "model case normalization"

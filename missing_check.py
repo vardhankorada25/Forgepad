@@ -13,7 +13,18 @@ leaf = SimpleNamespace(line=4, column=2, value='abc\\ndef')
 """
 BOOL = "from pipenv.utils.shell import env_to_bool as parse\n"
 ENCODE = "from robot.utils.encoding import console_encode as encode\n"
+BOOLEAN = "from poetry.config.config import boolean_normalizer as normalize\n"
 CASES = [
+    ("poetry", ("1.4.0", "f88a7a812a5d8c1f5a378e0924f898926b2ac10c3b5c03f7282f2182f90d8507"),
+     ("2.1.1", "1d433880bd5b401327ddee789ccfe9ff197bf3b0cd240f0bc7cc99c84d14b16c"),
+     "AssertionError: False is not true", "poetry/config/config.py", "boolean_normalizer", None,
+     "Ignore case when recognizing true. Keep the existing numeric options.",
+     BOOLEAN + """self.assertTrue(normalize('TRUE'))
+self.assertFalse(normalize('0'))""",
+     BOOLEAN + """self.assertTrue(normalize('tRuE'))
+self.assertTrue(normalize('1'))
+for value in ('0', 'false', 'FALSE', 'yes', '', ' true '):
+    self.assertFalse(normalize(value))"""),
     ("robotframework", ("5.0", "ee912636885e2dc4bcf4ec1d5b3ac2a5b81cadfcfedf4a169bd4ad6576ff8f53"),
      ("7.2.2", "1cb4ec69d52aae515bf6037cee66a2a2d8dc3256368081c0f4b3d4578d40904e"),
      "AssertionError:", "robot/utils/encoding.py", "console_encode", None,
@@ -54,7 +65,20 @@ self.assertIs(parse(None), False)"""),
 def snapshot(case, index, cache):
     files = sources(case[0], case[index], cache)
     # Limit initialization to dependencies used by the target.
-    if case[0] == "robotframework":
+    if case[0] == "poetry":
+        files.update({
+            "poetry/__init__.py": "",
+            "poetry/config/__init__.py": "",
+            "poetry/config/dict_config_source.py": "DictConfigSource = dict\n",
+            "poetry/config/file_config_source.py": "FileConfigSource = None\n",
+            "poetry/locations.py": "from pathlib import Path\nCONFIG_DIR = DEFAULT_CACHE_DIR = Path('.')\ndef data_dir(): return CONFIG_DIR\n",
+            "poetry/core/__init__.py": "",
+            "poetry/core/toml.py": "TOMLFile = None\n",
+            "poetry/toml/__init__.py": "TOMLFile = None\n",
+            "packaging/__init__.py": "",
+            "packaging/utils.py": "NormalizedName = str\ncanonicalize_name = str.lower\n",
+        })
+    elif case[0] == "robotframework":
         files.update({
             "robot/__init__.py": "",
             "robot/utils/__init__.py": "",
