@@ -228,7 +228,7 @@ class Client:
 
     def debug(self, path, task, *, profile="cases", attempts=2, approve_container=None,
               timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None,
-              allow_float_return=False):
+              allow_float_return=False, test_context=None):
         from .sandbox import validator
         self._check()
         self._pending = None
@@ -237,6 +237,8 @@ class Client:
             raise ValueError("Attempts must be 1 to 5")
         from .focus import validate_scope
         validate_scope(profile,symbol)
+        if test_context is not None and profile != "wasi":
+            raise ValueError("Test context requires Python WASI")
         if profile in ("js","lua","ts","rb","wasi") and (not callable(approve_wasi) or
                 approve_wasi(self._project.root, attempts + 1) is not True):
             raise PermissionError("Read-only WASI snapshot and bounded checks need approval")
@@ -252,7 +254,8 @@ class Client:
                 on_check(issue)
             return issue
         proposal = self.repair(path, task, validate, attempts=attempts, symbol=symbol, cancelled=cancelled,
-                               allow_float_return=allow_float_return is True and profile == "wasi")
+                               allow_float_return=allow_float_return is True and profile == "wasi",
+                               test_context=test_context)
         if proposal is not None:
             self._verify = check.verify
         return proposal
@@ -267,7 +270,8 @@ class Client:
         return self._pending
 
     def repair(self, path: str, task: str, validate: Callable[[str], str | None],
-               *, attempts: int = 2, symbol=None, cancelled=None, allow_float_return=False) -> Proposal | None:
+               *, attempts: int = 2, symbol=None, cancelled=None, allow_float_return=False,
+               test_context=None) -> Proposal | None:
         """A trusted static validator returns None on success or a diagnostic."""
         self._check()
         self._pending = None
@@ -277,6 +281,14 @@ class Client:
         original = self._project.read(path)
         if original is None or clean(original) != original or (not symbol and len(original) > 6000):
             raise ValueError("Expected a small non-sensitive source file")
+        if test_context is not None:
+            if (self._route.native is not True or not symbol or not path.endswith(".py")
+                    or not isinstance(test_context, str) or not test_context.startswith("tests/")
+                    or not test_context.endswith(".py") or allow_float_return):
+                raise ValueError("Choose a native Python function and a tests/ file")
+            test_source = self._project.read(test_context)
+            if not test_source or clean(test_source) != test_source:
+                raise ValueError("Missing or sensitive test context")
         current = original
         self.repair_method = None
         total = 0
@@ -303,10 +315,21 @@ class Client:
             if self._project.read(path) != original:
                 raise ValueError("Source changed during debugging")
             try:
-                before,candidate,tokens,self.repair_method = repair_candidate(
-                    self._project, self._route, repair_model, path, task, issue, original, current,
-                    symbol, tried=tried, retry=retry and repair_model == self.model,
-                    allow_float_return=allow_float_return)
+                example = None
+                if test_context is not None:
+                    from .evidence import example_candidate, failing_method
+                    if self._project.read(test_context) != test_source:
+                        raise ValueError("Test context changed during debugging")
+                    example = failing_method(test_context, test_source, issue)
+                if example and (retry or tried):
+                    before, candidate, tokens, self.repair_method = example_candidate(
+                        self._project, self._route, repair_model, path, symbol, task, issue,
+                        original, current, example, retry, tried)
+                else:
+                    before,candidate,tokens,self.repair_method = repair_candidate(
+                        self._project, self._route, repair_model, path, task, issue, original, current,
+                        symbol, tried=tried, retry=retry and repair_model == self.model,
+                        allow_float_return=allow_float_return)
                 if repair_model != self.model:
                     self.repair_method += " (" + repair_model + ")"
             except RejectedFunction as exc:

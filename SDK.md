@@ -1,4 +1,23 @@
-# Forgepad Python SDK 0.10.19
+# Forgepad Python SDK 0.10.20
+
+## Give a local repair the failing test
+
+When a traceback shows the symptom but misses the expected behavior, select one small, non-sensitive Python test file. For example, in a project with a cart module and unittest suite, pass your usual approval callback.
+
+```python
+proposal = client.debug(
+    "cart.py", "Keep fractional prices when calculating the total.",
+    profile="wasi", symbol="total", attempts=2,
+    test_context="tests/test_cart.py", approve_wasi=confirm_snapshot,
+)
+if proposal:
+    print(proposal.patch)
+```
+
+This option requires native Ollama. The path must be a Python file under `tests/`. Only select a file whose contents are safe to share with your local model. A traceback is untrusted and may identify a different method within that file. It cannot choose another path. The first attempt uses the usual prompt. On a retry after rejection or failed validation, Forgepad adds one matching method of up to 1,600 characters and a short diagnostic. It includes a bounded diff if an earlier change failed. If the frame is missing, ambiguous or too large, regular repair logic applies. Test context cannot be combined with return type widening.
+
+The same keyword works with `Client.repair` and a trusted validator that supplies WASI-style tracebacks. Use the WASI debug profile for untrusted code. The repair still requires review before writing.
+
 
 ## Opting into a wider result type
 

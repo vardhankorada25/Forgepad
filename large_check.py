@@ -74,7 +74,8 @@ self.assertEqual(seen, [0, -1, 'b', 'xy', 'xy', '', ''])"""),
 
 
 def sources(name, release, cache):
-    prefix = {"ansible-core": "ansible", "ipython": "IPython", "fonttools": "fontTools", "robotframework": "robot"}.get(name, name)
+    prefix = {"azure-cli-core": "azure/cli/core", "google-cloud-bigquery": "google/cloud/bigquery",
+              "dbt-core": "dbt", "ansible-core": "ansible", "ipython": "IPython", "fonttools": "fontTools", "robotframework": "robot"}.get(name, name)
     files = {}
     with zipfile.ZipFile(io.BytesIO(wheel_bytes(name, *release, cache))) as archive:
         for path in archive.namelist():

@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.19 preview** · [Python SDK](SDK.md) · [Script debugging](SCRIPTS.md) · [Python WASI](WASI.md) · [Security](SECURITY.md) · [Test results](RESULTS.md)
+**0.10.20 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,16 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.20 local repair evaluation** with Qwen2.5-Coder on three projects new to this benchmark
+
+`#############-------` **2/3** with 1.5B on both 0.10.19 and 0.10.20
+
+`--------------------` **0/3** with 0.5B on both versions
+
+`#######-------------` **1/3** starting with 0.5B and allowing a 1.5B retry on 0.10.20
+
+Azure CLI Core and BigQuery passed with 1.5B. SQLAlchemy remains unsolved. The new opt-in [failing test context](SDK.md) showed no gain at 1.5B. [Results and limitations](RESULTS.md) cover the discarded prototype, the frozen comparison and the additional larger-model retry. Each task supplies the function and expected behavior.
 
 **0.10.19 local repair evaluation** with Qwen2.5-Coder 0.5B
 
@@ -222,4 +232,4 @@ Use --ref other.py after an ask or edit task for extra context. Use --attempts 1
 
 **Trust boundary** Only open trusted projects. The separate manual check command runs on the host with your permissions and network access. Never run generated commands without reading them. History and file snapshots live in plaintext outside the project. Avoid secrets. Always keep independent backups.
 
-[Contributing](CONTRIBUTING.md) · [License](LICENSE)
+[Contributing](CONTRIBUTING.md) Â· [License](LICENSE)

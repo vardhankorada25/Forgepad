@@ -1,3 +1,42 @@
+# Forgepad 0.10.20 preview
+
+## Can the failing test improve a local repair?
+
+The optional `test_context` argument lets the native Ollama route include one failing test method on a Python function retry. The initial request follows the existing repair path. The retry spends the existing attempt budget. No new package-specific rules were added.
+
+### Second round, frozen retry policy
+
+Qwen2.5-Coder 1.5B scored 2/3 with both 0.10.19 and 0.10.20. Both solved Azure and BigQuery on the normal path. Neither changed SQLAlchemy successfully. The 0.5B comparison scored 0/3 on each version. These data show no fixed-model accuracy improvement.
+
+An additional 0.10.20 run starting at 0.5B with `--model qwen2.5-coder:0.5b --larger-retry` scored 1/3. Azure passed after switching to 1.5B. BigQuery passed visible validation but failed withheld checks. SQLAlchemy had no structural change. This comparison changes the model and does not isolate the effect of the prompt. Prefer 1.5B from the start when it fits. Three cases are too few to estimate general accuracy.
+
+| Project | Compared releases | Older snapshot modules | Behavior |
+| --- | --- | ---: | --- |
+| Azure CLI Core | 2.40.0 to 2.72.0 | 68 | Use the public command context for subscription locations |
+| Google Cloud BigQuery | 3.4.0 to 3.30.0 | 40 | Parse both lists and mappings of field descriptions |
+| SQLAlchemy | 2.0.0 to 2.0.40 | 205 | Handle a missing opposing operator for high custom precedence |
+
+The proposal code was fixed before selecting these tasks. SHA-256 of concatenated forgepad/*.py files in sorted filename order with LF endings was `797c30abd51b4b80fea5084d990dcfc39647d21ff80c9b2e51aa26a1e89d6036`. The Azure control initially stopped on a different assertion than expected. We reordered the independent assertions before generation to check the missing attribute first.
+
+### First round, discarded prototype
+
+An earlier frozen prototype put the method in the first request as well as retries. With Qwen2.5-Coder 1.5B the published 0.10.19 wheel passed dbt-core and Deluge (2/4). The prototype passed only dbt-core (1/4). Its Deluge edit failed the separate check. With 0.5B neither approach recorded a verified success. The baseline stopped on the Deluge function boundary check after three rejections. A diagnostic repeat also failed separate validation. The prototype failed separate validation on Deluge and made no structural change on the other three. These observations informed the retry policy and are excluded from the second round score.
+
+| Project | Compared releases | Older snapshot modules | Behavior |
+| --- | --- | ---: | --- |
+| pip | 22.0 to 25.1 | 470 | Multiple macOS data paths |
+| dbt-core | 1.4.0 to 1.9.0 | 158 | Whitespace in Git revision output |
+| xarray | 2022.12.0 to 2025.1.0 | 82 | Fallback to h5py vlen metadata |
+| Deluge | 2.1.1 to 2.2.0 | 143 | Integer port bounds |
+
+### Scope and reproduction
+
+These projects were new to this benchmark. Training data exposure is unknown. We selected small behavior differences from released Python wheels. These include compatibility changes. No claim is made about upstream issue classification. Each task supplies the target file, function and behavior. Filtered modules are staged, but the target module is reduced to the upstream function and dependency substitutes. Examples include a location lookup, schema field converter and operator table. Package initialization is bypassed. This measures focused repair inside larger snapshots, without testing bug localization or full applications.
+
+The visible and withheld checks run separately in Python WASI. Both must fail on the older release and pass on the newer one. Each repair gets two attempts. The withheld test stays outside the model workspace and runs only on a proposal that clears visible validation and scope checks. Nothing is applied. GitHub Actions runs controls without model inference.
+
+Run `python paired_check.py --controls-only` with the WASI runtime installed. For local inference use `python paired_check.py --round second --model qwen2.5-coder:1.5b`. Compare with the same scripts outside the checkout using installed 0.10.19 and `--baseline`. Use `--cache DIRECTORY` for offline copies named distribution-version.whl. The harness verifies SHA-256 digests. A nonzero exit indicates incomplete success. Running the first set now tests the shipping policy, not the discarded prototype.
+
 # Forgepad 0.10.19 preview
 
 ## True division and four new Python release comparisons
@@ -88,10 +127,10 @@ The tests run selected functions in disposable multi-module snapshots. Startup i
 
 | Release pair | Older snapshot | First 0.5B run | 0.5B after tuning |
 | --- | ---: | --- | --- |
-| openpyxl 3.0.10 → 3.1.5 | 182 files, 816,099 bytes | Unchanged | Passed. A date code at position zero now matches. Escaped and underscore-prefixed codes stay excluded. |
-| Docutils 0.19 → 0.22 | 118 files, 1,153,997 bytes | Unchanged | Passed. The remainder of a TeX number retains embedded line breaks. |
-| NetworkX 3.2 → 3.5 | 277 files, 3,480,222 bytes | Invalid function replacement | Passed. An edgeless graph returns an empty mapping. |
-| FontTools 4.39.0 → 4.58.0 | 277 files, 2,720,230 bytes | Unchanged | Passed. The cache accepts integer keys and still skips longer strings. |
+| openpyxl 3.0.10 â†’ 3.1.5 | 182 files, 816,099 bytes | Unchanged | Passed. A date code at position zero now matches. Escaped and underscore-prefixed codes stay excluded. |
+| Docutils 0.19 â†’ 0.22 | 118 files, 1,153,997 bytes | Unchanged | Passed. The remainder of a TeX number retains embedded line breaks. |
+| NetworkX 3.2 â†’ 3.5 | 277 files, 3,480,222 bytes | Invalid function replacement | Passed. An edgeless graph returns an empty mapping. |
+| FontTools 4.39.0 â†’ 4.58.0 | 277 files, 2,720,230 bytes | Unchanged | Passed. The cache accepts integer keys and still skips longer strings. |
 
 ### What was held out
 
@@ -120,8 +159,8 @@ Counts describe staged Python sources. Only imported modules execute. The harnes
 
 | Historical release pair | Staged older package | 0.10.13 | 0.10.14 on separate checks |
 | --- | ---: | --- | --- |
-| Click 8.1.0 → 8.3.0 | 16 modules, 287,412 bytes | No change | Passed. Stop scanning when the nearest option is found. |
-| Packaging 23.0 → 25.0 | 13 modules, 120,299 bytes | Invalid replacement | Passed. Check for remaining input after parsing a marker. |
+| Click 8.1.0 â†’ 8.3.0 | 16 modules, 287,412 bytes | No change | Passed. Stop scanning when the nearest option is found. |
+| Packaging 23.0 â†’ 25.0 | 13 modules, 120,299 bytes | Invalid replacement | Passed. Check for remaining input after parsing a marker. |
 
 Local Qwen2.5-Coder 0.5B with up to two proposals per case went from 0/2 to 2/2. These two cases guided development. They measure assisted repair with a supplied file, function and issue description. The SDK constructs a narrow edit from the syntax tree and assertion failure. The model can approve that candidate for testing or abstain. It initially declined the parser edit. Showing the failing assertion, original code and existing end check convention helped it choose the fix. This small result cannot predict performance on unseen projects.
 
@@ -378,13 +417,13 @@ The local Python repair rule requires an explicit instruction like `Use zero-bas
 
 Each failing release reproduced a documented behavior and its upstream fix passed the same test. No mutations, AI inference or proposed fixes were used. The tests are short independent reproductions, one per project.
 
-| Project and upstream report | Affected → fixed | Files in each snapshot | Behavior checked |
+| Project and upstream report | Affected â†’ fixed | Files in each snapshot | Behavior checked |
 | --- | --- | --- | --- |
-| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 → 2.20.0 | 338 → 339 | Terminal palette had 254 entries instead of 256 |
-| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 → 3.8.1 | 33 | Code span containing a closing tag lost its content |
-| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 → 0.5.5 | 21 | Transaction block collapsed four statements into one |
-| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 → 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
-| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 → 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
+| [Pygments](https://pygments.org/docs/changelog/#version-2-20-0) | 2.19.2 â†’ 2.20.0 | 338 â†’ 339 | Terminal palette had 254 entries instead of 256 |
+| [Python-Markdown #1528](https://github.com/Python-Markdown/markdown/issues/1528) | 3.8 â†’ 3.8.1 | 33 | Code span containing a closing tag lost its content |
+| [SQLParse #826](https://github.com/andialbrecht/sqlparse/issues/826) | 0.5.4 â†’ 0.5.5 | 21 | Transaction block collapsed four statements into one |
+| [attrs #1427](https://github.com/python-attrs/attrs/issues/1427) | 25.3.0 â†’ 25.4.0 | 19 | Initialization hook saw the default instead of the supplied value |
+| [Day.js #3015](https://github.com/iamkun/dayjs/issues/3015) | 1.11.20 â†’ 1.11.21 | 1 JS bundle | Unsupported year token formatted as a time zone |
 
 Run `python release_check.py` with Python WASI and QuickJS installed. The benchmark fetches public fixtures from PyPI and npm. For offline use, pass `--cache DIRECTORY` containing the exact pinned wheels named `name-version.whl` in lowercase and the two minified bundles named `dayjs-version.js`. SHA-256 pins cover each wheel and each JavaScript bundle.
 
