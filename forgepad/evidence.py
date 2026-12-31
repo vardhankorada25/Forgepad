@@ -14,7 +14,10 @@ def failing_method(path, source, issue):
     if len(set(frames)) != 1:
         return None
     line, name = frames[0]
-    tree = ast.parse(source)
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError):
+        return None
     hosts = [tree] + [n for n in tree.body if isinstance(n, ast.ClassDef)]
     matches = [n for host in hosts for n in host.body
                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))

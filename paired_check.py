@@ -170,7 +170,10 @@ if __name__ == "__main__":
     parser.add_argument("--baseline", action="store_true")
     parser.add_argument("--round", choices=["first", "second"])
     parser.add_argument("--larger-retry", action="store_true")
+    parser.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
+    if args.automatic and args.baseline:
+        parser.error("Automatic detection requires the current SDK")
     if args.larger_retry and args.model != "qwen2.5-coder:0.5b":
         parser.error("--larger-retry requires --model qwen2.5-coder:0.5b")
     cases = CASES[:4] if args.round == "first" else CASES[4:] if args.round == "second" else CASES
@@ -181,7 +184,8 @@ if __name__ == "__main__":
     for row in rows:
         controls(*row)
     if not args.controls_only:
-        results = [evaluate(c, old, old[c[4]], args.model, evidence=not args.baseline, larger=args.larger_retry)
+        results = [evaluate(c, old, old[c[4]], args.model, evidence=not args.baseline, larger=args.larger_retry,
+                            automatic=args.automatic)
                    for c, old, _ in rows]
         print(args.model, sum(results), "/", len(results))
         raise SystemExit(int(not all(results)))

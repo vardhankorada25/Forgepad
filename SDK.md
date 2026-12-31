@@ -1,4 +1,28 @@
-# Forgepad Python SDK 0.10.20
+# Forgepad Python SDK 0.10.21
+
+## From failing tests to a proposed repair
+
+For trusted Python projects with unittest tests under tests/, install the [WASI runtime](WASI.md) and start local Ollama. No target path or function name is required.
+
+```python
+from forgepad import Client
+
+with Client(".") as client:
+    proposal = client.auto_debug(
+        "Preserve fractional prices in the cart total.",
+        approve_wasi=lambda root, runs: input(f"Allow up to {runs} WASI runs for {root}? ") == "yes",
+        approve_target=lambda f: input(f"Send {f.path!r} {f.symbol!r} to local Ollama? ") == "yes",
+    )
+    if proposal:
+        print(proposal.patch)
+        client.apply(proposal, approve=lambda p: input("Save this diff? ") == "yes")
+```
+
+The default budget covers detection, baseline validation and up to two candidate validations. A passing suite returns None. The top finding is advisory and may be wrong. Unsupported, absent or ambiguous targets stop the operation. Review the selected file before approving. A successful proposal remains in memory until you explicitly accept it. Use a separate client for each concurrent operation. Only one top-level function can change. The optional test_context parameter below also works here.
+
+## Check an installed wheel
+
+Run `python acceptance.py PATH_TO_TRUSTED_WHEEL` from the source directory with Python 3.11+ and pip supporting --python. It installs the wheel without indexes or dependencies into a temporary virtual environment, then checks recovery in fresh interpreters with simulated generation. Add `--local-model` for live CLI and SDK tests using local Ollama and preloaded weights. The Python network guard does not control other processes. On Windows, `--disconnected` includes live tests and checks network availability before and after. It never changes adapter settings. A cold boot and a separate clean computer require independent observation.
 
 ## Give a local repair the failing test
 

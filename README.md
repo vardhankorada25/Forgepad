@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.20 preview** Â· [Python SDK](SDK.md) Â· [Script debugging](SCRIPTS.md) Â· [Python WASI](WASI.md) Â· [Security](SECURITY.md) Â· [Test results](RESULTS.md)
+**0.10.21 preview** Ãƒâ€šÃ‚Â· [Python SDK](SDK.md) Ãƒâ€šÃ‚Â· [Script debugging](SCRIPTS.md) Ãƒâ€šÃ‚Â· [Python WASI](WASI.md) Ãƒâ€šÃ‚Â· [Security](SECURITY.md) Ãƒâ€šÃ‚Â· [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,8 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.21 preview** adds [automatic Python debugging and clean wheel verification](SDK.md). Forgepad can trace failing tests across files, ask you to confirm the highest-ranked function, and validate a proposed edit in WASI. Saving requires a separate review.
 
 **0.10.20 local repair evaluation** with Qwen2.5-Coder on three projects new to this benchmark
 
@@ -232,4 +234,4 @@ Use --ref other.py after an ask or edit task for extra context. Use --attempts 1
 
 **Trust boundary** Only open trusted projects. The separate manual check command runs on the host with your permissions and network access. Never run generated commands without reading them. History and file snapshots live in plaintext outside the project. Avoid secrets. Always keep independent backups.
 
-[Contributing](CONTRIBUTING.md) Â· [License](LICENSE)
+[Contributing](CONTRIBUTING.md) Ãƒâ€šÃ‚Â· [License](LICENSE)

@@ -116,7 +116,7 @@ def controls(case, files, broken):
         print(case[0], len(files), "modules", "hidden" if hidden else "visible", counts[0], flush=True)
 
 
-def evaluate(case, files, broken, model, *, evidence=False, larger=False):
+def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False):
     name, target, symbol, task = case[0], case[4], case[5], case[7]
     base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
     root = base / "fixture"
@@ -131,12 +131,20 @@ def evaluate(case, files, broken, model, *, evidence=False, larger=False):
         with Client(root, model=model, state=base / "state",
                     **({"retry_larger_local": True} if larger else {})) as client:
             try:
-                proposal = client.debug(target, task, profile="wasi", symbol=symbol,
-                    attempts=2, timeout=90, on_check=checks.append,
-                    allow_float_return=name == "mypy",
-                    **({"test_context": TEST} if evidence else {}),
-                    approve_wasi=lambda folder, runs: folder == root.resolve() and runs == 3)
-            except (ValueError, SyntaxError) as exc:
+                if automatic:
+                    def review(finding):
+                        print(name, "ranked first", finding.path, finding.symbol, flush=True)
+                        return (finding.path, finding.symbol) == (target, symbol)
+                    proposal = client.auto_debug(task, attempts=2, timeout=90, on_check=checks.append,
+                        approve_target=review, test_context=TEST if evidence else None,
+                        approve_wasi=lambda folder, runs: folder == root.resolve() and runs == 4)
+                else:
+                    proposal = client.debug(target, task, profile="wasi", symbol=symbol,
+                        attempts=2, timeout=90, on_check=checks.append,
+                        allow_float_return=name == "mypy",
+                        **({"test_context": TEST} if evidence else {}),
+                        approve_wasi=lambda folder, runs: folder == root.resolve() and runs == 3)
+            except (ValueError, SyntaxError, PermissionError) as exc:
                 print(name, "rejected", ascii(str(exc)[:120]), flush=True)
                 return False
             finally:

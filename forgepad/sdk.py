@@ -226,6 +226,38 @@ class Client:
             raise PermissionError("Detection needs approval for one WASI suite")
         return detect(self._project, timeout, cancelled)
 
+    def auto_debug(self, task, *, approve_wasi, approve_target, attempts=2,
+                   timeout=60, cancelled=None, test_context=None, on_check=None):
+        """Locate a failing Python function and propose a local, WASI-checked edit."""
+        from .focus import Focus
+        from .wasi import collect
+        self._check()
+        self._pending = self._verify = None
+        if not self._route.native or not callable(approve_target):
+            raise ValueError("Automatic debugging requires native Ollama and a target reviewer")
+        if type(attempts) is not int or not 1 <= attempts <= 5:
+            raise ValueError("Attempts must be 1 to 5")
+        if not callable(approve_wasi) or approve_wasi(self._project.root, attempts + 2) is not True:
+            raise PermissionError("Approve detection and bounded WASI validation")
+        files = collect(self._project)
+        issue, findings = self.detect(approve_wasi=lambda root, runs: runs == 1,
+                                      timeout=timeout, cancelled=cancelled)
+        if not issue:
+            return None
+        if not findings:
+            raise ValueError("No supported location found")
+        target = findings[0]
+        if Focus(files[target.path], target.symbol).node.lineno != target.line:
+            raise ValueError("Ambiguous function location")
+        if approve_target(target) is not True:
+            raise PermissionError("Repair target declined")
+        if files != collect(self._project):
+            raise ValueError("Project changed before repair")
+        return self.debug(target.path, task, profile="wasi", symbol=target.symbol,
+                          attempts=attempts, timeout=timeout, cancelled=cancelled,
+                          test_context=test_context, on_check=on_check,
+                          approve_wasi=lambda root, runs: runs == attempts + 1)
+
     def debug(self, path, task, *, profile="cases", attempts=2, approve_container=None,
               timeout=60, cancelled=None, on_check=None, approve_wasi=None, symbol=None,
               allow_float_return=False, test_context=None):

@@ -71,6 +71,9 @@ class Evidence(unittest.TestCase):
             self.assertIsNone(failing_method(TEST, SOURCE, issue))
         self.assertIsNone(failing_method(TEST, SOURCE.replace("add(3", "x" * 1700 + "(3"), ERROR))
 
+    def test_invalid_source(self):
+        self.assertIsNone(failing_method(TEST, "def test_add(:", ERROR))
+
     def test_changed_context(self):
         def check(source):
             (self.root / TEST).write_text("changed")

@@ -32,6 +32,7 @@ jobs:
           python -m pip wheel --no-deps . -w .ci-wheels
           python -m pip install --no-index --no-deps .ci-wheels/*.whl
           python -I isolation_check.py
+          python -I acceptance.py .ci-wheels/*.whl
           python -I -c "from forgepad import Client, __version__; print(__version__)"
       - name: Test disposable Windows vault entry with simulated HTTP
         if: runner.os == 'Windows'
