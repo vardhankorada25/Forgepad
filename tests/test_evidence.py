@@ -65,6 +65,23 @@ class Evidence(unittest.TestCase):
             self.assertEqual(result.tokens, 11)
             self.assertEqual(path.read_bytes(), typed.encode())
 
+    def test_approved_third_attempt(self):
+        with patch.object(self.client._route, "generate",
+                          side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:
+            seen = []
+            result = self.repair(lambda text: seen.append(text) or (None if text == NEW else ERROR),
+                                 attempts=3)
+            self.assertEqual(seen, [OLD, NEW])
+            self.assertEqual(result.tokens, 10)
+            self.assertNotEqual(call.call_args_list[1], call.call_args_list[2])
+            self.assertEqual((self.root / "calc.py").read_text(), OLD)
+
+    def test_rejected_replies_respect_budget(self):
+        with patch.object(self.client._route, "generate", return_value=(OLD, 3)) as call:
+            with self.assertRaises(ValueError):
+                self.repair(lambda text: ERROR, attempts=3)
+            self.assertEqual(call.call_count, 3)
+
     def test_local_retry(self):
         with patch.object(self.client._route, "generate", side_effect=[(OLD, 5), (NEW, 6)]) as call:
             result = self.repair(lambda text: None if text == NEW else ERROR)

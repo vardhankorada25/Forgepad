@@ -82,6 +82,12 @@ import wasmtime as w
 cfg = w.Config()
 cfg.cranelift_opt_level = 'none'
 cfg.consume_fuel = True
+mac_script = sys.platform == "darwin" and bool(SCRIPT)
+if mac_script:
+    # Avoid background compiler threads and Mach exception ports in this
+    # single-use worker. Wasmtime still handles guest traps via signals.
+    cfg.parallel_compilation = False
+    cfg.macos_use_mach_ports = False
 engine = w.Engine(cfg)
 module = w.Module.from_file(engine, 'runtime/'+BINARY)
 tail = bytearray()
@@ -125,7 +131,13 @@ with w.Store(engine) as store:
     linker.close()
 module.close()
 engine.close()
-sys.exit(status if status in (0,1,3,4) else 5)
+code = status if status in (0,1,3,4) else 5
+if mac_script:
+    # Output was flushed and native resources closed above. Avoid running
+    # interpreter finalizers after native callback teardown.
+    import os
+    os._exit(code)
+sys.exit(code)
 """
 
 
@@ -228,7 +240,7 @@ def run_snapshot(files, timeout, cancelled=None, report=None, *, script=None, tr
         text = clean(out.decode("utf8", "replace")).strip()
         if script:
             if errors or p.returncode not in (0,1,2,4):
-                raise RuntimeError(f"Script worker failed. Exit {p.returncode}. "+clean(errors.decode(errors="replace"))[-400:])
+                raise RuntimeError(f"Script worker failed. Exit {p.returncode}. Profile {script}. "+clean(errors.decode(errors="replace"))[-400:])
             marker = re.search(r"(?m)^FORGEPAD_CHECKS ([1-9]\d{0,5}) ([01])\Z",text)
             if p.returncode or not marker:
                 return text[-900:]+" Script failed, trapped or ran no checks"

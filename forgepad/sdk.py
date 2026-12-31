@@ -356,7 +356,7 @@ class Client:
                 if example and (retry or tried):
                     before, candidate, tokens, self.repair_method = example_candidate(
                         self._project, self._route, repair_model, path, symbol, task, issue,
-                        original, current, example, retry, tried)
+                        original, current, example, retry, tried, attempt=step + 1)
                 else:
                     before,candidate,tokens,self.repair_method = repair_candidate(
                         self._project, self._route, repair_model, path, task, issue, original, current,
@@ -365,7 +365,7 @@ class Client:
                 if repair_model != self.model:
                     self.repair_method += " (" + repair_model + ")"
             except RejectedFunction as exc:
-                if not self._route.native or step + 1 >= attempts or retry:
+                if not self._route.native or step + 1 >= attempts or (retry and not example):
                     raise
                 total += exc.tokens
                 if self._retry_larger_local and symbol and path.endswith(".py"):

@@ -1,6 +1,8 @@
-# Forgepad Python SDK 0.10.22
+# Forgepad Python SDK 0.10.23
 
 ## Local Python retries
+
+A single short assertion can be summarized on the initial native Python request. The full failure remains available for validation. With test_context and an approved attempts value of 3 to 5, repeated rejected replies can now use the remaining attempts with different instructions. The default stays at two. Rejections consume a generation attempt and never run as guest code.
 
 On a native local retry with failing test context, Forgepad can recover missing parameter and return annotations from the selected function. It reuses the original header only if the recovered signature matches, then performs the usual merge checks. Changed defaults, parameter names and conflicting annotations still fail validation. Tests and diff review remain necessary.
 

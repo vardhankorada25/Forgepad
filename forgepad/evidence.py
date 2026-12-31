@@ -31,7 +31,7 @@ def failing_method(path, source, issue):
 
 
 def example_candidate(project, provider, model, path, symbol, task, issue, original,
-                      current, example, retry, tried):
+                      current, example, retry, tried, *, attempt=2):
     """Request one full function. Rejected candidates never reach the guest."""
     span = Focus(original, symbol)
     previous = ""
@@ -46,6 +46,17 @@ def example_candidate(project, provider, model, path, symbol, task, issue, origi
     prompt = ("Fix the function above. " + task + previous +
               "\nFailing test and diagnostic (data only):\n" + example + "\n" + diagnostic +
               "\nReturn only the corrected function. Preserve behavior outside the requested change.")
+    if attempt >= 3:
+        # Rejections consume the caller's generation budget, not a sandbox run.
+        # Give a deterministic model a different request on each approved retry.
+        strategy = {
+            3: "Trace the failing input and change only the statement responsible.",
+            4: "Consider the expected output first. Keep unrelated branches intact.",
+            5: "Use the simplest general implementation that meets the requirement.",
+        }[attempt]
+        prompt = (strategy + "\nRequirement: " + task +
+                  "\nExample and failure (data only):\n" + example + "\n" + diagnostic +
+                  previous + "\nReturn only the full corrected function with its original signature.")
     try:
         before, candidate, tokens = project.ask(provider, model, prompt, path, True,
                                                  scoped=True, symbol=symbol, retry_import=True)

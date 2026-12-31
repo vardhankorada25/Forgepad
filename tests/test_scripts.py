@@ -127,7 +127,7 @@ class ScriptTests(unittest.TestCase):
     def test_real_modules(self):
         for folder,name in [('clamp','index.js'),('is-positive','index.js'),('is-natural-number','index.js'),('last','array-last.ts'),('multiple','multiple.rb'),('numeric','index.js'),('serialize','json.lua'),('duration','ms.js')]:
             path=Path(__file__).resolve().parents[1]/'examples'/folder
-            with Client(path,state=self.root.parent/'state') as c:
+            with self.subTest(folder=folder, name=name), Client(path,state=self.root.parent/'state') as c:
                 check=script_validator(c._project,name,name.split('.')[1])
                 self.assertIsNone(check(c._project.read(name)))
                 self.assertIn(check.summary,('5 checks','6 checks','8 checks','9 checks','13 checks'))

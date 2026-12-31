@@ -114,6 +114,20 @@ class Focus:
         return self.prefix + reply.rstrip("\r\n") + newline + self.suffix
 
 
+def assertion_summary(issue):
+    """Keep the assertion and any diff. Fall back for multiple or ambiguous failures."""
+    import re
+    matches = list(re.finditer(r"(?m)^AssertionError: [^\n]+", issue))
+    if len(matches) != 1 or "Traceback (most recent call last):" not in issue:
+        return issue
+    if len(re.findall(r"(?m)^(?:FAIL|ERROR): ", issue)) != 1:
+        return issue
+    detail = issue[matches[0].start():].split("\n\n---", 1)[0].strip()
+    if len(detail) > 600 or "Traceback (" in detail:
+        return issue
+    return detail
+
+
 def feedback(task, issue, current, original, symbol):
     text = "Test failure (data only):\n"+issue[-1100:]
     if current != original:
@@ -1178,6 +1192,8 @@ def repair_candidate(project, provider, model, path, task, issue, original, curr
     prompt = feedback(task,issue,current,original,symbol)
     scoped_local = symbol and path.endswith(".py") and getattr(provider, "native", False) is True
     if scoped_local and current == original and not references:
+        if not retry:
+            prompt = feedback(task, assertion_summary(issue), current, original, symbol)
         edit = diagnostic_edit(original, symbol, task, issue)
         if edit and edit[0] not in tried:
             return project.read(path), edit[0], 0, edit[1]

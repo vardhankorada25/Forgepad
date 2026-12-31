@@ -46,6 +46,14 @@ jobs:
       - run: python -m unittest discover -s tests
         env:
           FORGEPAD_LIVE_WASI: '1'
+      - name: Exercise macOS script worker startup and shutdown repeatedly
+        if: runner.os == 'macOS'
+        env:
+          FORGEPAD_LIVE_WASI: '1'
+        run: |
+          for attempt in 1 2 3 4 5; do
+            python -m unittest discover -s tests -p test_scripts.py -k test_real_modules -v
+          done
   regressions:
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,7 +64,7 @@ jobs:
           - "historical fallback_value argument guard protocol return"
           - "empty module package large"
           - "missing lines graph signature"
-          - "paired module_pairs"
+          - "paired module_pairs release_pairs retry_pairs"
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

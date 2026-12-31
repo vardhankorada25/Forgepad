@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.22 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
+**0.10.23 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,10 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.23 preview** changes macOS script worker shutdown and adds five extra rounds of the affected tests on macOS. A native crash still stops validation. [Four additional release pairs](RESULTS.md) exercise the local Python repair loop.
+
+`#####---------------` **1/4 repairs passed withheld checks** with Qwen2.5-Coder 1.5B compared with 1/4 on 0.10.22. A separate three-attempt comparison tied at 1/2 on two more projects. These are focused function checks on filtered project snapshots.
 
 **0.10.22 preview** can recover omitted type annotations on a local Python retry. [Four new release pairs](RESULTS.md) test automatic debugging with complete target files and 99 to 175 modules per snapshot.
 

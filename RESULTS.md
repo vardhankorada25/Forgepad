@@ -1,3 +1,39 @@
+# Forgepad 0.10.23 preview
+
+## Compact assertion feedback
+
+The two-attempt SDK was frozen before case selection. Fingerprint `237fd4933dc7f896493494ab0e25c68ad3f21c992260219ed1370616e65ad22d` uses the same method as below. For a single short unittest assertion, the initial native local Python generation can now use the assertion and diff instead of the traceback. Ambiguous or large failures keep their original context. The change adds no project-specific rules.
+
+| Project | Releases | Older snapshot modules including loader | Behavior | 0.10.22 | 0.10.23 |
+|---|---|---:|---|---|---|
+| Kedro | 0.18.8 to 0.19.10 | 128 | Nonexistent child under a regular file | Fail | Fail |
+| mitmproxy | 8.0.0 to 11.0.2 | 210 | Sequence type rendering | Fail | Fail |
+| pydicom | 2.2.0 to 3.0.1 | 68 | Float and double pixel tags | Pass | Pass |
+| Scrapy | 2.8.0 to 2.13.0 | 164 | Asynchronous iterators | Fail | Fail |
+
+Both versions selected the expected function first on all four projects. Both passed only pydicom. Neither produced a structurally new repair for Kedro. Both ran out of attempts on mitmproxy and Scrapy. Compact assertion feedback did not improve this score.
+
+Run `python release_pairs_check.py --controls-only` for pinned upstream controls. Omit the flag for local qwen2.5-coder:1.5b generation. For the baseline, copy the benchmark scripts outside the checkout and use the installed 0.10.22 wheel. Both runs use two attempts per project and the same test context option. Each older version failed both visible and withheld tests. Each newer version passed both. A gzip case was excluded before scoring because the WASI guest lacks zlib.
+
+These projects were new to this benchmark. Training exposure is unknown. The same guest loader and approval rules described below apply. Tests inject selected dependencies (including collections.abc for mitmproxy), so passing does not establish correct imports in production. Only the selected function executes in WASI. Snapshots retain the target file and filter unrelated modules. Small samples and model variability limit generalization. Treat all four as known cases from now on.
+
+## Three-attempt comparison
+
+After the first set, we corrected a separate retry bug. Two consecutive rejected replies could end a local Python repair early despite an approved budget of three or more. When failing test context is available, later attempts now use distinct instructions while preserving the original budget. The default stays at two. An SDK test uses simulated replies to reproduce two rejections followed by a valid repair and checks the token count and untouched source.
+
+Before selecting this second set, the final SDK was frozen at fingerprint `a8a1710633cf1ec0825c7a2db98e47cef73627f46a4c117b79725d45e02a3afb`. Use `python retry_pairs_check.py` with the same setup as above. Both versions get up to three generations. The first set was not rescored.
+
+| Project | Releases | Older snapshot modules including loader | Behavior | 0.10.22 | 0.10.23 |
+|---|---|---:|---|---|---|
+| SQLGlot | 18.0.0 to 26.0.0 | 73 | SQL arithmetic precedence | Fail | Fail |
+| pyglet | 2.0.0 to 2.1.3 | 185 | User font lookup | Pass | Pass |
+
+Both versions ranked both functions first and passed only pyglet. SQLGlot produced no new structural change. The pyglet fixture supplies the registry and system font provider. These two cases also passed the old-fails and new-passes controls. Neither comparison demonstrates a general increase in repair accuracy.
+
+## macOS worker
+
+A previous macOS script worker exited with signal 11 and no Python frame. The macOS script path now uses serial compilation and Unix signal handling instead of Mach exception ports. After flushing output and closing native resources the disposable worker exits directly. Unexpected exits still fail validation. The hosted workflow repeats the eight-module test five extra times, naming each fixture on failure. This mitigates suspected native teardown issues. The original cause remains unconfirmed.
+
 # Forgepad 0.10.22 preview
 
 ## Automatic Python repair on larger snapshots
