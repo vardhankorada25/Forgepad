@@ -132,7 +132,7 @@ class Project:
         recent = self.db.execute("SELECT role,substr(body,1,180) FROM events WHERE project=? "
                                  "AND role IN ('user','check','save','saved','undo') ORDER BY id DESC LIMIT 8",
                                  (self.key,)).fetchall()
-        lines.extend(f"{r} • {clean(' '.join(t.split()))}" for r,t in reversed(recent))
+        lines.extend(f"{r} â€¢ {clean(' '.join(t.split()))}" for r,t in reversed(recent))
         return "\n".join(lines) or "No project history"
 
     def save(self, name, old, new):
@@ -242,6 +242,7 @@ class Project:
                 try:
                     if retry_import and isinstance(focus, Focus) and provider.native is True:
                         answer = focus.without_repeated_import(answer)
+                        answer = focus.restore_annotations(answer)
                     answer = focus.merge(answer)
                 except ValueError as exc:
                     from .focus import RejectedFunction

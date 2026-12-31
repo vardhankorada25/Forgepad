@@ -54,6 +54,17 @@ class Evidence(unittest.TestCase):
             self.assertIn("self.assertEqual", prompt)
             self.assertEqual((self.root / "calc.py").read_text(), OLD)
 
+    def test_local_retry_preserves_omitted_types(self):
+        typed = OLD.replace("a, b):", "a: int, b: int) -> int:")
+        fixed = typed.replace(" - ", " + ")
+        path = self.root / "calc.py"
+        path.write_bytes(typed.encode())
+        with patch.object(self.client._route, "generate", side_effect=[(typed, 5), (NEW, 6)]):
+            result = self.repair(lambda text: None if text == fixed else ERROR)
+            self.assertEqual(result.after, fixed)
+            self.assertEqual(result.tokens, 11)
+            self.assertEqual(path.read_bytes(), typed.encode())
+
     def test_local_retry(self):
         with patch.object(self.client._route, "generate", side_effect=[(OLD, 5), (NEW, 6)]) as call:
             result = self.repair(lambda text: None if text == NEW else ERROR)

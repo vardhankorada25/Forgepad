@@ -1,4 +1,8 @@
-# Forgepad Python SDK 0.10.21
+# Forgepad Python SDK 0.10.22
+
+## Local Python retries
+
+On a native local retry with failing test context, Forgepad can recover missing parameter and return annotations from the selected function. It reuses the original header only if the recovered signature matches, then performs the usual merge checks. Changed defaults, parameter names and conflicting annotations still fail validation. Tests and diff review remain necessary.
 
 ## From failing tests to a proposed repair
 

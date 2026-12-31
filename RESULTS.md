@@ -1,3 +1,24 @@
+# Forgepad 0.10.22 preview
+
+## Automatic Python repair on larger snapshots
+
+The experimental SDK and retry prompt were frozen before choosing these four cases. No project-specific fixes were added. The experimental SDK fingerprint is `ac2e9478c966dbbf73f043f06bf2acaa0ef1f68c44732c57f64ea0efff779741` (SHA-256 of sorted forgepad/*.py contents concatenated with LF line endings). The projects are new to this evaluation. Model training exposure is unknown.
+
+| Project | Releases | Older snapshot modules including loader | Behavior | 0.10.21 | Experiment | 0.10.22 replay |
+|---|---|---:|---|---|---|---|
+| Astroid | 2.15.0 to 3.3.8 | 99 | Python stub discovery | Pass | Pass | Pass |
+| discord.py | 2.0.0 to 2.5.0 | 107 | Additional select menu types | Pass | Pass | Pass |
+| Pylint | 2.15.0 to 3.3.7 | 175 | Byte regex formatting | Pass | Fail | Fail |
+| RDFLib | 6.0.0 to 7.1.3 | 105 | URI path separator escaping | Fail | Fail | Fail |
+
+Both initial runs ranked the expected function first on all four projects. The previous wheel passed 3/4. The experiment passed 2/4, producing no structural change on Pylint. Both exhausted the repair budget on RDFLib. We reverted the experimental wording globally and retained only annotation recovery. The resulting preview (SDK fingerprint 7e3b3410dcb57e2754880de8ec9b9a02314de815b4257d2d2cf48d097ee08949) passed 2/4 on replay. Pylint still failed after reverting the wording, so the cause of that difference remains uncertain. This replay used known cases. No improvement on unseen projects has been demonstrated.
+
+A controlled regression test in tests/test_evidence.py feeds identical simulated local replies to both SDKs. The 0.10.21 wheel rejected the missing annotations. The new preview restored them and proposed the correct edit without writing it.
+
+Use `python module_pairs_check.py --controls-only` to check the pinned release pairs. Omit the flag for the live local run with qwen2.5-coder:1.5b. For cached wheels pass `--cache DIRECTORY` with files named `distribution-version.whl` as listed in DATA. To compare versions, run the identical scripts outside the checkout with the corresponding installed SDK.
+
+Both visible and withheld checks failed on older releases and passed on newer releases. The benchmark supplies a behavior request and a visible test. Its loader references the target path and symbol, so the ranking test has useful clues. The approval callback only accepts the correct first choice. Two generation attempts are allowed. A pass requires success on a separate withheld test method with multiple assertions. Snapshots contain filtered source trees and complete target files. Inside WASI the loader executes only the selected function with minimal dependencies or stand-ins. This measures specific behavior changes, including added features. It does not establish whole-package correctness or a general accuracy rate. Do not use these cases as fresh evidence again.
+
 # Forgepad 0.10.20 preview
 
 ## Can the failing test improve a local repair?

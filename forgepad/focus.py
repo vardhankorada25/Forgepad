@@ -61,6 +61,44 @@ class Focus:
                 return "".join(reply.splitlines(keepends=True)[nodes[1].lineno - 1:])
         return reply
 
+    def restore_annotations(self, reply):
+        """Recover omitted type hints only. Normal merge still checks the signature."""
+        nodes = ast.parse(reply).body
+        if len(nodes) != 1 or type(nodes[0]) is not type(self.node):
+            return reply
+        fn = nodes[0]
+        if fn.decorator_list or fn.name != self.node.name or fn.lineno != 1:
+            return reply
+
+        def parameters(node):
+            a = node.args
+            return [p for p in (*a.posonlyargs, *a.args, a.vararg, *a.kwonlyargs, a.kwarg) if p]
+
+        missing = False
+        for arg, original in zip(parameters(fn), parameters(self.node)):
+            if arg.annotation is None and original.annotation is not None:
+                arg.annotation = original.annotation
+                missing = True
+        if fn.returns is None and self.node.returns is not None:
+            fn.returns = self.node.returns
+            missing = True
+        if (not missing or fn.body[0].lineno == 1 or
+                self.node.body[0].lineno == self.node.lineno):
+            return reply
+        # Reuse the exact original header only when the recovered AST matches.
+        def header(node):
+            return (ast.dump(node.args), node.returns and ast.dump(node.returns),
+                    [ast.dump(t) for t in getattr(node, "type_params", ())])
+
+        if header(fn) != header(self.node):
+            return reply
+        old = self.node.body[0].lineno - self.node.lineno
+        new = fn.body[0].lineno - 1
+        candidate = "".join(self.body.splitlines(True)[:old] + reply.splitlines(True)[new:])
+        if ast.dump(ast.parse(candidate)) != ast.dump(ast.Module(body=nodes, type_ignores=[])):
+            return reply
+        return candidate
+
     def merge(self, reply):
         if len(reply)>6000:
             raise ValueError("Function replacement too large")

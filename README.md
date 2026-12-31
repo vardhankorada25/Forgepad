@@ -1,5 +1,5 @@
 # Forgepad
-**0.10.21 preview** Ãƒâ€šÃ‚Â· [Python SDK](SDK.md) Ãƒâ€šÃ‚Â· [Script debugging](SCRIPTS.md) Ãƒâ€šÃ‚Â· [Python WASI](WASI.md) Ãƒâ€šÃ‚Â· [Security](SECURITY.md) Ãƒâ€šÃ‚Â· [Test results](RESULTS.md)
+**0.10.22 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
@@ -10,6 +10,10 @@ Forgepad proposes patches, checks them in a disposable sandbox and waits for you
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+**0.10.22 preview** can recover omitted type annotations on a local Python retry. [Four new release pairs](RESULTS.md) test automatic debugging with complete target files and 99 to 175 modules per snapshot.
+
+`##########----------` **2/4 repairs passed withheld tests on replay** using Qwen2.5-Coder 1.5B. The previous preview passed 3/4 on the same cases. These are focused function checks inside WASI. The release checklist remains unchanged.
 
 **0.10.21 preview** adds [automatic Python debugging and clean wheel verification](SDK.md). Forgepad can trace failing tests across files, ask you to confirm the highest-ranked function, and validate a proposed edit in WASI. Saving requires a separate review.
 
