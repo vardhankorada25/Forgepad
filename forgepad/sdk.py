@@ -325,6 +325,7 @@ class Client:
         self.repair_method = None
         total = 0
         tried = []
+        rejection = None
         retry = False
         repair_model = self.model
         for step in range(attempts + 1):
@@ -356,7 +357,7 @@ class Client:
                 if example and (retry or tried):
                     before, candidate, tokens, self.repair_method = example_candidate(
                         self._project, self._route, repair_model, path, symbol, task, issue,
-                        original, current, example, retry, tried, attempt=step + 1)
+                        original, current, example, retry, tried, attempt=step + 1, rejection=rejection)
                 else:
                     before,candidate,tokens,self.repair_method = repair_candidate(
                         self._project, self._route, repair_model, path, task, issue, original, current,
@@ -367,12 +368,14 @@ class Client:
             except RejectedFunction as exc:
                 if not self._route.native or step + 1 >= attempts or (retry and not example):
                     raise
+                rejection = str(exc)
                 total += exc.tokens
                 if self._retry_larger_local and symbol and path.endswith(".py"):
                     repair_model = DEFAULT
                 retry = True
                 continue
             retry = False
+            rejection = None
             tried.append(candidate)
             if before != original:
                 raise ValueError("File changed during repair")

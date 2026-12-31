@@ -1,9 +1,11 @@
 # Forgepad
-**0.10.23 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
+**0.10.24 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
 ## Progress toward v1.0
+
+`#######-------------` **2/6 repairs passed withheld checks across two experiments** with local Qwen2.5-Coder 1.5B. Each experiment passed 1/3. The third prompt changed between experiments. [Results and limitations](RESULTS.md). This bar measures withheld function tests separately from checklist progress.
 
 `#############-------` **7 of 11 original month-one checklist groups complete (64%)**
 

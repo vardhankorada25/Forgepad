@@ -54,6 +54,15 @@ class Evidence(unittest.TestCase):
             self.assertIn("self.assertEqual", prompt)
             self.assertEqual((self.root / "calc.py").read_text(), OLD)
 
+    def test_rejection_feedback(self):
+        from forgepad.evidence import retry_hint
+        self.assertNotIn("private", retry_hint("private"))
+        self.assertIn("syntax", retry_hint("Malformed function"))
+        with patch.object(self.client._route, "generate", side_effect=[(OLD, 2), (NEW, 4)]) as call:
+            result = self.repair(lambda text: None if text == NEW else ERROR)
+            self.assertIn("executable expression", call.call_args.args[1][-1]["content"])
+            self.assertEqual(result.tokens, 6)
+
     def test_local_retry_preserves_omitted_types(self):
         typed = OLD.replace("a, b):", "a: int, b: int) -> int:")
         fixed = typed.replace(" - ", " + ")
@@ -74,6 +83,11 @@ class Evidence(unittest.TestCase):
             self.assertEqual(seen, [OLD, NEW])
             self.assertEqual(result.tokens, 10)
             self.assertNotEqual(call.call_args_list[1], call.call_args_list[2])
+            last = call.call_args_list[2].args[1][-1]["content"]
+            self.assertIn("Correct addition", last)
+            self.assertIn("def add", last)
+            self.assertNotIn("self.assertEqual", last)
+            self.assertNotIn("AssertionError", last)
             self.assertEqual((self.root / "calc.py").read_text(), OLD)
 
     def test_rejected_replies_respect_budget(self):

@@ -30,8 +30,18 @@ def failing_method(path, source, issue):
     return example
 
 
+def retry_hint(reason):
+    # Never embed arbitrary exception text in a generation request.
+    if reason in {"No new structural change", "No structural change to selected function",
+                  "No change to selected function"}:
+        return "The last answer repeated existing logic. Change an executable expression or branch, not just comments."
+    if reason in {"Malformed function", "Malformed Python repair"}:
+        return "The last answer was invalid Python. Check indentation, brackets and syntax."
+    return "The last answer was rejected. Keep the signature and return one complete function."
+
+
 def example_candidate(project, provider, model, path, symbol, task, issue, original,
-                      current, example, retry, tried, *, attempt=2):
+                      current, example, retry, tried, *, attempt=2, rejection=None):
     """Request one full function. Rejected candidates never reach the guest."""
     span = Focus(original, symbol)
     previous = ""
@@ -39,18 +49,23 @@ def example_candidate(project, provider, model, path, symbol, task, issue, origi
         diff = difflib.unified_diff(span.body.splitlines(), Focus(current, symbol).body.splitlines(),
                                     n=0, lineterm="")
         previous = "\nThis edit failed. Try a different approach.\n" + "\n".join(diff)[:900]
-    elif retry:
-        previous = "\nThe previous response was unusable. Change the implementation and keep the signature."
+    if retry:
+        previous += "\n" + retry_hint(rejection)
     errors = re.findall(r"(?m)^\w+(?:Error|Exception):[^\n]*", issue)
     diagnostic = errors[-1][:300] if errors else "Test failed"
     prompt = ("Fix the function above. " + task + previous +
               "\nFailing test and diagnostic (data only):\n" + example + "\n" + diagnostic +
               "\nReturn only the corrected function. Preserve behavior outside the requested change.")
-    if attempt >= 3:
+    if attempt == 3:
+        # Vary the context as well as the wording for deterministic local models.
+        # The original function remains in the scoped prompt. Drop test scaffolding
+        # and rejected diffs on this attempt to avoid copying their implementation.
+        prompt = ("Rewrite the selected function to implement this requirement:\n" + task +
+                  "\nKeep the signature. Output just the complete corrected function.")
+    elif attempt > 3:
         # Rejections consume the caller's generation budget, not a sandbox run.
         # Give a deterministic model a different request on each approved retry.
         strategy = {
-            3: "Trace the failing input and change only the statement responsible.",
             4: "Consider the expected output first. Keep unrelated branches intact.",
             5: "Use the simplest general implementation that meets the requirement.",
         }[attempt]

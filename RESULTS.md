@@ -1,3 +1,37 @@
+# Forgepad 0.10.24 preview
+
+## Feedback after rejected edits
+
+The native Python retry now distinguishes repeated logic from invalid syntax using fixed feedback. It preserves the approved generation limit. A regression test checks prompt content, token accounting and the fallback for unknown messages.
+
+Before selecting cases we froze the SDK at `ea3fa9f6aab8d03c31ea3aae458cf67bac9d1d9cbb136513ffeff8d4ac340913` (SHA-256 of sorted forgepad/*.py contents concatenated with LF line endings). We chose three short behavioral changes by inspecting cached upstream releases absent from prior published benchmarks. This is a small, deliberately selected sample. We cannot establish what the model saw in training.
+
+| Project | Versions | Older snapshot modules | Behavior | 0.10.23 | 0.10.24 |
+|---|---|---:|---|---|---|
+| tox | 4.0.0 to 4.24.2 | 102 | Overlapping factor groups | Fail | Fail |
+| Twisted | 22.4.0 to 24.11.0 | 350 | Comment escaping | Fail | Fail |
+| SQLFluff | 2.1.0 to 3.3.0 | 201 | Table alias policy | Pass | Pass |
+
+Both versions located all three functions and passed only SQLFluff. Both rejected unchanged logic for tox and Twisted. The first set ran on the intermediate build above.
+
+## Shorter third prompt
+
+For a separate comparison we removed test setup, failure details and prior edits from the third prompt only. This still uses the original scoped function and task. We froze that SDK before choosing three additional projects. Its fingerprint is `205065bf2f3589f0a0a275e6aefcae42e7d30a285846c540dee23bbd79bda5d8`. We did not rescore the first set.
+
+| Project | Versions | Older snapshot modules | Behavior | 0.10.23 | 0.10.24 |
+|---|---|---:|---|---|---|
+| setuptools | 65.0.0 to 78.1.0 | 169 | Skip deprecated entry point | Fail | Fail |
+| Hatch | 1.7.0 to 1.14.0 | 86 | Default stream timeout | Fail | Fail |
+| Sanic | 22.3.0 to 24.6.0 | 70 | Inheritable server socket | Pass | Pass |
+
+The candidate located all three functions. It exhausted its budget on setuptools, failed the signature or single-function check on Hatch and passed Sanic. The tests use stand-ins for entry points, streaming requests, files and sockets. The baseline selected all three functions and passed only Sanic. These results do not demonstrate accuracy above one third.
+
+## Reproduction
+
+Run `python feedback_check.py --controls-only` and `python requirements_check.py --controls-only` to verify the pinned wheels against both test sets. Each old release failed both and each new one passed both. Omit the flag for local Qwen2.5-Coder 1.5B. To compare, run the same scripts outside the checkout with the previous wheel installed. Each model run gets the same behavior request, visible test context and up to three generations. A pass requires the withheld checks after visible validation. The earlier 2/6 result used different projects and mixed budgets.
+
+The filtered snapshots include the full target file and guest loader, with up to 348 additional modules. WASI executes the selected function with controlled inputs, including substitutes for tox factor expansion and SQLFluff segments. The visible harness references the target, which helps localization. The checks do not cover entire packages.
+
 # Forgepad 0.10.23 preview
 
 ## Compact assertion feedback
