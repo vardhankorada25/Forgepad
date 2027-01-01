@@ -1,10 +1,14 @@
-# Forgepad Python SDK 0.10.29
+# Forgepad Python SDK 0.10.30
 
 ## Compact Python repairs
 
 For eligible multiline Python functions, the native local editor sends a short function-only request. It hides the function docstring, parameter and return annotations, and comments from the model. This can reduce copying of obsolete documentation. It also removes potentially useful hints. Reference-based edits, one-line functions and functions with type parameters retain their original context.
 
 Forgepad accepts only a single function with the original or fully annotation-elided interface in this path. It restores original annotations and docstring, checks the syntax tree and applies the usual sandbox and approval rules. Formatting inside a replacement may change and comments may be lost. Review the diff for stale documentation or unintended changes.
+
+## Demonstration retry
+
+Opt in with `Client(..., demonstration_retry=True)` on the native local route. With a selected failing test and three approved attempts, the third native compact request can include two fixed examples of edits to unrelated toy functions. The examples use separate user and assistant messages. They consume context but add no extra generation or sandbox run. A prompt over the combined character budget omits both examples. Other rebuild modes cannot be combined with demonstrations. This does not train the model or load previous sessions.
 
 ## Repeated local Python repairs
 

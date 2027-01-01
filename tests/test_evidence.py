@@ -131,7 +131,22 @@ class Evidence(unittest.TestCase):
             self.assertNotIn("return a", last)
             self.assertNotIn("self.assertEqual", last)
 
+    def test_demonstration_restrictions(self):
+        for kwargs in [dict(demonstration_retry=1),
+                       dict(demonstration_retry=True, vocabulary_retry=True),
+                       dict(demonstration_retry=True, base="https://example.invalid")]:
+            with self.assertRaises(ValueError):
+                Client(self.root, **kwargs)
+
+    def test_default_no_demonstrations(self):
+        with patch.object(self.client._route, "generate",
+                          side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:
+            self.repair(lambda text: None if text == NEW else ERROR, attempts=3)
+            self.assertEqual(len(call.call_args_list[2].args[1]), 2)
+
     def test_approved_third_attempt(self):
+        self.client = Client(self.root, state=self.root.parent / "state3", demonstration_retry=True)
+        self.addCleanup(self.client.close)
         with patch.object(self.client._route, "generate",
                           side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:
             seen = []
@@ -140,7 +155,12 @@ class Evidence(unittest.TestCase):
             self.assertEqual(seen, [OLD, NEW])
             self.assertEqual(result.tokens, 10)
             self.assertNotEqual(call.call_args_list[1], call.call_args_list[2])
-            last = call.call_args_list[2].args[1][-1]["content"]
+            turns = call.call_args_list[2].args[1]
+            self.assertEqual([m["role"] for m in turns],
+                             ["system", "user", "assistant", "user", "assistant", "user"])
+            self.assertNotIn("Correct addition", str(turns[:-1]))
+            self.assertEqual(len(call.call_args_list[1].args[1]), 2)
+            last = turns[-1]["content"]
             self.assertIn("Correct addition", last)
             self.assertIn("def add", last)
             self.assertNotIn("self.assertEqual", last)

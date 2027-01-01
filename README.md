@@ -1,11 +1,11 @@
 # Forgepad
-**0.10.29 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
+**0.10.30 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
 ## Progress toward v1.0
 
-`#####---------------` **1/4 fresh repairs passed withheld checks (25%)** with local Qwen2.5-Coder 1.5B. The previous SDK passed 0/4 on these projects. The earlier 0/4 replay reached 1/4. [Tests and limitations](RESULTS.md).
+`####----------------` **1/5 fresh experimental repairs passed withheld checks (20%)** using local Qwen2.5-Coder 1.5B. The previous SDK also passed 1/5. The new retry is opt-in. [Comparison and limitations](RESULTS.md).
 
 `#############-------` **7 of 11 original month-one checklist groups complete (64%)**
 

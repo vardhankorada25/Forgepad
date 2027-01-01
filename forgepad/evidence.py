@@ -69,7 +69,8 @@ def logic_key(source, symbol):
 
 
 def example_candidate(project, provider, model, path, symbol, task, issue, original,
-                      current, example, retry, tried, *, attempt=2, rejection=None, vocabulary_retry=False):
+                      current, example, retry, tried, *, attempt=2, rejection=None, vocabulary_retry=False,
+                      demonstration_retry=False):
     """Request one bounded repair. Rejected candidates never reach the guest."""
     span = Focus(original, symbol)
     if vocabulary_retry and attempt == 3 and provider.native is True and rejection in {
@@ -109,7 +110,7 @@ def example_candidate(project, provider, model, path, symbol, task, issue, origi
     try:
         before, candidate, tokens = project.ask(provider, model, prompt, path, True,
                                                  scoped=True, symbol=symbol, retry_import=True,
-                                                 approved_example=example)
+                                                 approved_example=example, demonstrate=demonstration_retry and attempt == 3)
     except SyntaxError as exc:
         raise RejectedFunction("Malformed Python repair") from exc
     if (candidate in tried or ast.dump(ast.parse(candidate)) == ast.dump(ast.parse(original))):

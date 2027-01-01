@@ -45,7 +45,12 @@ class Client:
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
                  retry_larger_local=False, rebuild_from_test=False, body_only=False,
-                 vocabulary_retry=False):
+                 vocabulary_retry=False, demonstration_retry=False):
+        if type(demonstration_retry) is not bool or (demonstration_retry and (
+                base is not None or approve_remote is not None or body_only or
+                rebuild_from_test or vocabulary_retry)):
+            raise ValueError("Demonstrations require native inference without other rebuild modes")
+        self._demonstration_retry = demonstration_retry
         if type(vocabulary_retry) is not bool or (vocabulary_retry and (
                 base is not None or approve_remote is not None or body_only or rebuild_from_test)):
             raise ValueError("Vocabulary retry requires native inference without other rebuild modes")
@@ -385,7 +390,8 @@ class Client:
                     before, candidate, tokens, self.repair_method = example_candidate(
                         self._project, self._route, repair_model, path, symbol, task, issue,
                         original, current, example, retry, tried, attempt=step + 1,
-                        rejection=rejection, vocabulary_retry=self._vocabulary_retry)
+                        rejection=rejection, vocabulary_retry=self._vocabulary_retry,
+                        demonstration_retry=self._demonstration_retry)
                 else:
                     before,candidate,tokens,self.repair_method = repair_candidate(
                         self._project, self._route, repair_model, path, task, issue, original, current,

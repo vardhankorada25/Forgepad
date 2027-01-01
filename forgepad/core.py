@@ -172,7 +172,8 @@ class Project:
             raise ValueError("No snapshot")
         return row
 
-    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None, retry_import=False, approved_example=None):
+    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None, retry_import=False, approved_example=None,
+            demonstrate=False):
         old = self.read(name) if name else None
         if edit and not name:
             raise ValueError("Choose a file")
@@ -221,8 +222,22 @@ class Project:
         prompt = clean(context + "\nUser task: " + task)
         if len(prompt) > 10000:
             raise ValueError("Reduce the request size")
-        answer, tokens = provider.generate(model, [
-            dict(role="system", content=system), dict(role="user", content=prompt)])
+        messages = [dict(role="system", content=system)]
+        if demonstrate and compact and approved_example and retry_import:
+            # Static synthetic turns only. No history, other projects or extra calls.
+            messages.extend([
+                dict(role="user", content="Python:\ndef label(text):\n    return text.strip()"
+                     "\nUser task: Keep surrounding whitespace and capitalize the first letter."),
+                dict(role="assistant", content="def label(text):\n    return text[:1].upper() + text[1:]"),
+                dict(role="user", content="Python:\ndef first(items):\n    return items[0]"
+                     "\nUser task: Return None when the sequence is empty."),
+                dict(role="assistant", content="def first(items):\n    if not items:\n        return None"
+                     "\n    return items[0]"),
+            ])
+        messages.append(dict(role="user", content=prompt))
+        if len(messages) > 2 and sum(len(m["content"]) for m in messages) > 10000:
+            messages = [messages[0], messages[-1]]
+        answer, tokens = provider.generate(model, messages)
         if not answer or not answer.strip():
             raise ValueError("Empty answer")
         if edit:

@@ -1,3 +1,27 @@
+# Forgepad 0.10.30 preview
+
+## Fixed demonstrations on the third local attempt
+
+`####----------------` **1/5 fresh experimental repairs passed withheld checks (20%)** using local Qwen2.5-Coder 1.5B. The previous SDK passed 1/5 on the same projects.
+
+| Project | Release pair | Snapshot files | Behavior checked | 0.10.29 | 0.10.30 |
+|---|---|---:|---|---|---|
+| Rasa | 3.5.0 to 3.6.20 | 266 | Rank archives by modification time | Scope rejected | Scope rejected |
+| napari | 0.4.17 to 0.5.6 | 300 | Exclude linked layers outside the list | Budget exhausted | Budget exhausted |
+| Flytekit | 1.9.0 to 1.15.0 | 188 | Recognize test module suffixes | Budget exhausted | Unchanged |
+| xonsh | 0.13.4 to 0.19.0 | 127 | Handle a missing read handle | Pass | Pass |
+| Buildbot | 3.6.0 to 4.0.0 | 300 | Return timezone-aware UTC time | Unchanged | Invalid format |
+
+All five targets ranked first. The experiment tied the baseline at 20%, below the goal of more than 50%. After testing, we made the new behavior opt-in with `demonstration_retry=True` and retained the previous default.
+
+The experimental SDK was frozen before project selection. SHA-256 over sorted forgepad/*.py contents with LF endings was 5b9628c66e87b6a07e4ab0218a5b425a834e9d89b76e39b9c0fd98a0a6d9f600. Two fixed toy examples demonstrate changing an expression and adding a guard. No project-specific edits, training or extra model calls were added.
+
+We manually selected five short historical changes in projects new to this benchmark. Model training exposure is unknown. Both versions have up to three attempts with the same local model. Earlier attempts can solve a case before the new retry runs. Five selected tasks cannot establish a general success rate or isolate the effect of examples.
+
+Both checks failed on each old version and passed on each new version. The task and visible test identify the desired behavior. The test references the target and automatic localization must rank it first. Only the selected function runs in Python WASI, with stand-ins for dependencies as needed. Snapshots contain up to 300 filtered files including the loader. The model has no access to withheld checks or later implementations. These tests do not cover full upstream suites.
+
+Run python demonstration_check.py --controls-only for the 20 sandbox controls. Omit --controls-only for inference. Use --cache DIR with distribution-version.whl files to avoid downloads. For the baseline put the previous SDK first on the Python import path and use the same harness with --baseline. A repair miss produces a nonzero exit status.
+
 # Forgepad 0.10.29 preview
 
 ## Smaller prompts for local Python repair
