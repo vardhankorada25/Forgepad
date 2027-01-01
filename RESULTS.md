@@ -1,3 +1,28 @@
+# Forgepad 0.10.25 preview
+
+## Structured line edits
+
+With approved test context, the native Python repair loop can now request a structured edit on attempt four. The default remains two. Ollama selects an eligible statement line, an operation and code. Forgepad restores indentation and preserves surrounding source. The usual function checks and WASI verification still apply.
+
+We froze the experimental SDK before choosing cases. Its SHA-256 of sorted forgepad/*.py contents concatenated with LF endings was `bc1565f3d21822cdb9f33de6c718f4b6b541031fe2d2bdd4a0b781e59ddf4437`. We manually selected short behavioral differences from cached release pairs absent from previous published benchmarks. Training exposure is unknown. The source filter excluded an additional yt-dlp cookies module during setup before inference. No project-specific repair rules were added.
+
+| Project | Releases | Behavior | 0.10.24 (3 attempts) | Experiment (3 attempts) | Final replay (4 attempts) |
+|---|---|---|---|---|---|
+| Faker | 12.0.0 to 33.0.0 | Missing module location | Pass | Pass | Pass |
+| dateparser | 1.1.1 to 1.2.2 | Negative timestamp parser | Fail | Fail | Fail |
+| yt-dlp | 2023.3.4 to 2025.3.31 | Division involving zero | Fail | Fail | Fail |
+| OpenStack SDK | 1.0.0 to 4.5.0 | Distinguish files from directories | Pass | Fail | Pass |
+
+Both three-attempt builds located all four targets. The previous version passed Faker and OpenStack (2/4). The experiment passed Faker using the original model path (1/4). It rejected an unchanged function for dateparser and invalid or repeated line edits for yt-dlp and OpenStack. We restored the previous third attempt and moved structured editing to attempt four.
+
+We then replayed these known cases with up to four generations (SDK fingerprint `ffce10a19ebdd65e6e2f74a923e55df5c704f0c62192d456099ca9edb36957f3`). The replay tied the baseline at 2/4. OpenStack was resumed separately after an interruption. Neither pass came from the new editor. The earlier 33% came from different tasks. This comparison does not establish an accuracy improvement.
+
+All runs used local Qwen2.5-Coder 1.5B and automatic localization. Each older snapshot contains 200 Python files including the complete target module and a test loader. The loader executes just the selected function with controlled dependencies inside WASI. These are function checks, not upstream application suites. The task describes desired behavior. The reference implementation and withheld test are absent from the repair workspace. Both control tests failed on each old version and passed on its newer counterpart. OpenStack 4.5.0 also failed an extra check where disk is a directory and disk.raw is a file. We kept that check in all SDK scoring runs, outside the release controls. A pass requires the correct first target, visible success, a change confined to that function, unchanged project files and withheld success.
+
+Run `python structured_check.py --controls-only` for pinned controls or use `python structured_check.py --attempts 4` for the final replay. The experiment was an intermediate build. For cached wheels use `--cache DIRECTORY` with distribution-version.whl filenames. Hashes are verified before use. The live command returns nonzero unless every task passes.
+
+Local Windows unittest discovery ran 249 tests. 238 passed, 10 skipped and one failed during setup because Windows denied hard-link creation in test_external_link.
+
 # Forgepad 0.10.24 preview
 
 ## Feedback after rejected edits

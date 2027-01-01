@@ -22,7 +22,7 @@ class Proposal:
 class _Route(Provider):
     local_remaining = None
 
-    def generate(self, model, messages, *, choices=None):
+    def generate(self, model, messages, *, choices=None, edit_lines=None):
         if not self.remote and self.local_remaining is not None:
             if self.local_remaining <= 0:
                 raise PermissionError("Local generation limit reached")
@@ -30,6 +30,8 @@ class _Route(Provider):
         if self.remote and (self.calls_left <= 0 or
                 self.consent(self.base, model, tuple(m["content"] for m in messages)) is not True):
             raise PermissionError("Remote budget exhausted or request declined")
+        if edit_lines and self.native:
+            return super().generate(model, messages, edit_lines=edit_lines)
         if choices and self.native:
             return super().generate(model, messages, choices=choices)
         return super().generate(model, messages)

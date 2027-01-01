@@ -125,7 +125,7 @@ class Provider:
                     if not m.get("remote_host") and "cloud" not in m["name"].lower()]
         return [m["id"] for m in self.request("/models")["data"]]
 
-    def generate(self, model, messages, *, choices=None):
+    def generate(self, model, messages, *, choices=None, edit_lines=None):
         data = dict(model=model, messages=messages, stream=False)
         if self.native:
             if model not in self.models():
@@ -135,6 +135,14 @@ class Provider:
             if choices:
                 data["format"] = {"type": "string", "enum": list(choices)}
                 data["options"]["num_predict"] = 16
+            if edit_lines:
+                data["format"] = {
+                    "type": "object", "additionalProperties": False,
+                    "properties": {
+                        "line": {"type": "integer", "enum": list(edit_lines)},
+                        "action": {"type": "string", "enum": ["replace", "before", "after"]},
+                        "code": {"type": "string"}},
+                    "required": ["line", "action", "code"]}
             if model.startswith("qwen3"):
                 data["think"] = False
             r = self.request("/chat", data)

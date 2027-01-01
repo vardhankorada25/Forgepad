@@ -2,7 +2,7 @@
 
 ## Local Python retries
 
-With a matching test_context, native retries distinguish unchanged logic from syntax failures. The prompt receives a fixed hint for known rejection types. Other rejections receive generic guidance. The model never receives raw rejection messages. The third attempt deliberately uses the original function and requirement alone. On later attempts, the prompt can include both the failed diff and the rejection hint.
+With a matching test_context, native retries distinguish unchanged logic from syntax failures. The prompt receives a fixed hint for known rejection types. Other rejections receive generic guidance. The model never receives raw rejection messages. Attempt three uses the original function and requirement alone. On attempt four, native Ollama can select a numbered statement line and insert before it, insert after it or replace that line. The prompt includes the original function, task and bounded diagnostic. Forgepad restores indentation and limits the edit to eight lines and 800 characters. It rejects malformed, repeated and structurally unchanged proposals before sandbox verification. Functions without eligible anchors retain the whole-function path. The default two attempts are unchanged. On later attempts, the prompt can include both the failed diff and the rejection hint.
 
 A single short assertion can be summarized on the initial native Python request. The full failure remains available for validation. With test_context and an approved attempts value of 3 to 5, repeated rejected replies can now use the remaining attempts with different instructions. The default stays at two. Rejections consume a generation attempt and never run as guest code.
 

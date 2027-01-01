@@ -74,6 +74,22 @@ class Evidence(unittest.TestCase):
             self.assertEqual(result.tokens, 11)
             self.assertEqual(path.read_bytes(), typed.encode())
 
+    def test_approved_fourth_attempt(self):
+        with patch.object(self.client._route, "generate",
+                          side_effect=[(OLD, 2), (OLD, 3), (OLD, 1), ('{"line":2,"action":"replace","code":"return a + b"}', 5)]) as call:
+            seen = []
+            result = self.repair(lambda text: seen.append(text) or (None if text == NEW else ERROR),
+                                 attempts=4)
+            self.assertEqual(seen, [OLD, NEW])
+            self.assertEqual(result.tokens, 11)
+            self.assertNotEqual(call.call_args_list[1], call.call_args_list[3])
+            last = call.call_args_list[3].args[1][-1]["content"]
+            self.assertIn("Correct addition", last)
+            self.assertIn("def add", last)
+            self.assertNotIn("self.assertEqual", last)
+            self.assertEqual(call.call_args_list[3].kwargs["edit_lines"], [2])
+            self.assertEqual((self.root / "calc.py").read_text(), OLD)
+
     def test_approved_third_attempt(self):
         with patch.object(self.client._route, "generate",
                           side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:
@@ -135,3 +151,40 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.repair(lambda text: ERROR, attempts=1)
             self.assertEqual(call.call_count, 1)
+
+    def test_structured_edit_bounds(self):
+        import json
+        from forgepad.evidence import anchors, local_edit
+        from forgepad.focus import Focus, RejectedFunction
+        source = 'def f(x):\r\n    "doc"\r\n    return x\r\n\r\nother = 1\r\n'
+        span = Focus(source, "f")
+        self.assertEqual(anchors(span), [3])
+        def run(line, action, code):
+            with patch.object(self.client._route, "generate", return_value=(
+                    json.dumps(dict(line=line, action=action, code=code)), 8)):
+                return local_edit(self.client._project, self.client._route, "test", "calc.py",
+                                  "fix", "failure", span, anchors(span), [])
+        self.assertEqual(run(3, "before", "if x is None:\n    return 0")[1],
+                         source.replace("    return x", "    if x is None:\r\n        return 0\r\n    return x"))
+        for line, action, code in [(1,"before","pass"), (2,"replace","pass"),
+                                   (3,"replace","return x"), (3,"after","bad("),
+                                   (3,"before","pass\rglobal x"), (3,"replace","pass\n"*9),
+                                   (4,"after","pass"), (3,"delete","pass")]:
+            with self.subTest(line=line, action=action, code=code), self.assertRaises(RejectedFunction):
+                run(line, action, code)
+
+    def test_native_edit_request(self):
+        route = self.client._route
+        response = {"message": {"content": "{}"}, "prompt_eval_count": 10, "eval_count": 5}
+        with patch.object(route, "models", return_value=["local"]), patch.object(
+                route, "request", return_value=response) as request:
+            self.assertEqual(route.generate("local", [], edit_lines=[3, 7]), ("{}", 15))
+            path, payload = request.call_args.args
+            self.assertEqual(path, "/chat")
+            schema = payload["format"]
+            self.assertFalse(schema["additionalProperties"])
+            self.assertEqual(set(schema["required"]), {"line", "action", "code"})
+            self.assertEqual(schema["properties"]["line"]["enum"], [3, 7])
+            self.assertEqual(set(schema["properties"]["action"]["enum"]), {"before", "after", "replace"})
+            route.generate("local", [])
+            self.assertNotIn("format", request.call_args.args[1])
