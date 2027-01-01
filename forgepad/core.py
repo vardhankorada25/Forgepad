@@ -172,7 +172,7 @@ class Project:
             raise ValueError("No snapshot")
         return row
 
-    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None, retry_import=False):
+    def ask(self, provider, model, task, name=None, edit=False, references=(), *, scoped=False, symbol=None, retry_import=False, approved_example=None):
         old = self.read(name) if name else None
         if edit and not name:
             raise ValueError("Choose a file")
@@ -241,6 +241,9 @@ class Project:
             if focus:
                 try:
                     if retry_import and isinstance(focus, Focus) and provider.native is True:
+                        if approved_example:
+                            from .evidence import without_test_echo
+                            answer = without_test_echo(answer, approved_example)
                         answer = focus.without_repeated_import(answer)
                         answer = focus.restore_annotations(answer)
                     answer = focus.merge(answer)

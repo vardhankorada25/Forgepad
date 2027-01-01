@@ -1,3 +1,37 @@
+# Forgepad 0.10.27 preview
+
+## Recovering exact copies of approved tests
+
+On the second set, standard local Qwen2.5-Coder 1.5B passed 2/4 with up to three attempts per case. Experimental body-only mode passed 0/4 and remains off by default. Both modes ranked all four functions first. Each old release failed both checks independently and each newer release passed both. These are focused function checks on filtered snapshots. The sample is too small to estimate general repair accuracy.
+
+| Package | Versions | Snapshot files | Behavior | Standard | Body only |
+|---|---|---:|---|---|---|
+| DVC | 2.40.0 to 3.59.0 | 250 | Retire legacy filename | Pass | Repeated |
+| Optuna | 3.1.0 to 4.2.0 | 178 | Missing objective values | Unchanged | Repeated |
+| Sentry SDK | 1.20.0 to 2.24.0 | 90 | Missing tracing options | Pass | Invalid |
+| pyinfra | 2.5 to 3.2 | 115 | Include parent dictionaries | Unchanged | Repeated |
+
+A separate synthetic rectangle-area probe showed Qwen returning a correct function plus the supplied test. The final SDK strips only a trailing structural copy of the approved test method or its full statement list after a function. It still validates the interface. It withholds the example on the first body request and distinguishes unchanged answers from malformed ones. The same probe then returned a valid implementation. A second synthetic example still repeated the old logic.
+
+We froze this revision before selecting the second set. The final SDK fingerprint is `9d958120cc4c8a8195121fd3131199c66008fd7bf95509f4b792c17bc57c6f85`. Use `python echo_check.py` with the same flags and setup as below. The two cohorts differ in difficulty and behavior. A difference between them cannot establish a gain caused by the code change.
+
+## First cohort before echo handling
+
+On the first set, standard mode passed 1/4. All four final body-only responses were invalid or repeated the original logic.
+
+| Package | Versions | Snapshot files | Behavior | Standard | Body only |
+|---|---|---:|---|---|---|
+| Streamlit | 1.25.0 to 1.45.0 | 254 | Recognize named tuple subclasses | Rejected | Invalid or repeated |
+| LangChain Core | 0.2.40 to 0.3.70 | 163 | Deduplicate by document ID | Rejected | Invalid or repeated |
+| Great Expectations | 0.18.1 to 1.4.0 | 300 | Keep include_config in configuration tuples | Unchanged | Invalid or repeated |
+| SQLMesh | 0.80.0 to 0.160.0 | 205 | Sort rendered collection values | Pass | Invalid or repeated |
+
+The SDK was frozen before selecting cases. SHA-256 of sorted forgepad/*.py contents concatenated with LF endings was `b6db767f49eba550a97808d987650bbca231c17dad655bfe02d3d309f96c930b`. No per-project repair rules were added. Four manually selected, short behavior changes from projects new to this benchmark include API migrations. They are not all confirmed upstream bug reports. Model training exposure is unknown. During setup, controls caught a reversed SQLMesh expectation. We corrected the fixture before inference. All four older releases failed visible and withheld tests separately. All four newer releases passed both.
+
+Each snapshot includes the test loader and up to 299 filtered source modules. The task description describes the desired behavior. The visible test names the target. Automatic localization must rank the right function first and the harness checks that files remain untouched. The repair loop cannot see the newer implementation or withheld tests. Only the selected function runs with supplied dependencies inside Python WASI. These checks do not cover full upstream suites, open-ended bug discovery or compatibility with untested inputs.
+
+The commands below run the current SDK. They will not recreate the earlier model responses exactly. For the first cohort we ran the body-only mode first and standard mode second with local Qwen2.5-Coder 1.5B, up to three attempts per case. Body mode constrains JSON and limits replies to 512 tokens. Standard mode allows 1024. For reproduction, run `python body_check.py --controls-only` for pinned release checks, then `python body_check.py` and `python body_check.py --baseline` for inference. Use `--cache` with the eight pinned wheels to avoid downloads. A missed repair gives a nonzero exit status.
+
 # Forgepad 0.10.26 preview
 
 ## Rebuilding a function from a failing test

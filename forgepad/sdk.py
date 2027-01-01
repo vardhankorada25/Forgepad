@@ -22,7 +22,7 @@ class Proposal:
 class _Route(Provider):
     local_remaining = None
 
-    def generate(self, model, messages, *, choices=None, edit_lines=None):
+    def generate(self, model, messages, *, choices=None, edit_lines=None, body_only=False):
         if not self.remote and self.local_remaining is not None:
             if self.local_remaining <= 0:
                 raise PermissionError("Local generation limit reached")
@@ -30,6 +30,8 @@ class _Route(Provider):
         if self.remote and (self.calls_left <= 0 or
                 self.consent(self.base, model, tuple(m["content"] for m in messages)) is not True):
             raise PermissionError("Remote budget exhausted or request declined")
+        if body_only and self.native:
+            return super().generate(model, messages, body_only=True)
         if edit_lines and self.native:
             return super().generate(model, messages, edit_lines=edit_lines)
         if choices and self.native:
@@ -42,7 +44,11 @@ class Client:
 
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
-                 retry_larger_local=False, rebuild_from_test=False):
+                 retry_larger_local=False, rebuild_from_test=False, body_only=False):
+        if type(body_only) is not bool or (body_only and (
+                base is not None or approve_remote is not None or rebuild_from_test)):
+            raise ValueError("Body edits require native local inference without rebuilding")
+        self._body_only = body_only
         if type(rebuild_from_test) is not bool or (rebuild_from_test and (
                 base is not None or approve_remote is not None)):
             raise ValueError("Rebuilding from a test requires native local inference")
@@ -360,7 +366,12 @@ class Client:
                     if self._project.read(test_context) != test_source:
                         raise ValueError("Test context changed during debugging")
                     example = failing_method(test_context, test_source, issue)
-                if example and self._rebuild_from_test and step == 1:
+                if example and self._body_only:
+                    from .evidence import body_candidate
+                    before, candidate, tokens, self.repair_method = body_candidate(
+                        self._project, self._route, repair_model, path, symbol, original,
+                        task, example, tried, step, issue)
+                elif example and self._rebuild_from_test and step == 1:
                     from .evidence import rebuild
                     before, candidate, tokens, self.repair_method = rebuild(
                         self._project, self._route, repair_model, path, symbol,

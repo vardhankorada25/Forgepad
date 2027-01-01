@@ -64,7 +64,7 @@ def wheel_bytes(distribution, version, digest, cache):
         if not url.startswith("https://files.pythonhosted.org/"):
             raise ValueError("Unexpected download host")
         with urllib.request.urlopen(url, timeout=25) as response:
-            raw = response.read(4_000_000)
+            raw = response.read(12_000_000)
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Wheel hash mismatch")
     return raw
@@ -116,7 +116,7 @@ def controls(case, files, broken):
         print(case[0], len(files), "modules", "hidden" if hidden else "visible", counts[0], flush=True)
 
 
-def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2, rebuild=False):
+def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2, rebuild=False, body_only=False):
     name, target, symbol, task = case[0], case[4], case[5], case[7]
     base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
     root = base / "fixture"
@@ -129,6 +129,7 @@ def evaluate(case, files, broken, model, *, evidence=False, larger=False, automa
             path.write_bytes(source.encode())
         checks = []
         with Client(root, model=model, state=base / "state",
+                    **({"body_only": True} if body_only else {}),
                     **({"rebuild_from_test": True} if rebuild else {}),
                     **({"retry_larger_local": True} if larger else {})) as client:
             try:

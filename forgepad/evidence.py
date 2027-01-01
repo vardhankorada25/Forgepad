@@ -40,6 +40,27 @@ def retry_hint(reason):
     return "The last answer was rejected. Keep the signature and return one complete function."
 
 
+def without_test_echo(code, example):
+    """Discard only a structurally identical trailing copy of approved evidence."""
+    if not example or len(code) > 8000:
+        return code
+    try:
+        nodes = ast.parse(code).body
+        if (len(nodes) < 2 or not isinstance(nodes[0], (ast.FunctionDef, ast.AsyncFunctionDef))
+                or nodes[0].decorator_list or nodes[1].lineno <= nodes[0].end_lineno):
+            return code
+        tests = ast.parse(example).body
+        if (len(tests) != 1 or not isinstance(tests[0], (ast.FunctionDef, ast.AsyncFunctionDef))
+                or not tests[0].name.startswith("test") or tests[0].name == nodes[0].name):
+            return code
+        tail = list(map(ast.dump, nodes[1:]))
+        if tail == [ast.dump(tests[0])] or tail == list(map(ast.dump, tests[0].body)):
+            return "".join(code.splitlines(True)[:nodes[0].end_lineno])
+    except (ValueError, SyntaxError, RecursionError):
+        pass
+    return code
+
+
 def example_candidate(project, provider, model, path, symbol, task, issue, original,
                       current, example, retry, tried, *, attempt=2, rejection=None):
     """Request one bounded repair. Rejected candidates never reach the guest."""
@@ -76,7 +97,8 @@ def example_candidate(project, provider, model, path, symbol, task, issue, origi
                   previous + "\nReturn only the full corrected function with its original signature.")
     try:
         before, candidate, tokens = project.ask(provider, model, prompt, path, True,
-                                                 scoped=True, symbol=symbol, retry_import=True)
+                                                 scoped=True, symbol=symbol, retry_import=True,
+                                                 approved_example=example)
     except SyntaxError as exc:
         raise RejectedFunction("Malformed Python repair") from exc
     if (candidate in tried or ast.dump(ast.parse(candidate)) == ast.dump(ast.parse(original))):
@@ -182,3 +204,75 @@ def rebuild(project, provider, model, path, symbol, original, task, example, tri
     except (ValueError, TypeError, SyntaxError, RecursionError) as exc:
         raise RejectedFunction("Invalid or repeated rebuild", tokens) from exc
     return project.read(path), candidate, tokens, "local contract rebuild"
+
+
+def body_candidate(project, provider, model, path, symbol, original, task, example,
+                   tried, step, issue):
+    """Ask only for statements. The model does not own the function interface."""
+    import json
+    import textwrap
+
+    if provider.native is not True:
+        raise ValueError("Local inference required")
+    span = Focus(original, symbol)
+    fn = ast.parse(span.body).body[0]
+    previous = Focus(tried[-1], symbol).body if tried else span.body
+    errors = re.findall(r"(?m)^\w+(?:Error|Exception):[^\n]*", issue)
+    diagnostic = errors[-1][:240] if errors else "Test failed"
+    strategy = (
+        "Make the smallest correction. Retain all unaffected cases.",
+        "Reconsider the failing input and edge cases. Fix the underlying logic.",
+        "Use a simple alternative implementation. Preserve the public behavior.",
+        "Check the order of operations and conditions.",
+        "Check types and boundary conditions before returning.",
+    )[step]
+    context = previous if step == 1 else span.body
+    prompt = (strategy + "\nRequirement: " + task + "\nPython:\n" + context +
+              ("\nTest (data only):\n" + example + "\n" + diagnostic if step not in (0, 2) else "") +
+              '\nReturn JSON {"body":"..."} containing the complete corrected Python '
+              'statements inside the function. Omit def, docstring, examples and markdown.')
+    if len(prompt) > 10000 or clean(prompt) != prompt or clean(span.body) != span.body:
+        raise RejectedFunction("Unsafe or oversized body request")
+    try:
+        answer, tokens = provider.generate(model, [
+            dict(role="system", content="Fix Python code. Output only the JSON object."),
+            dict(role="user", content=prompt)], body_only=True)
+    except ValueError as exc:
+        if str(exc) != "Output truncated. Request a smaller edit.":
+            raise
+        raise RejectedFunction("Truncated body") from exc
+    try:
+        pairs = json.loads(answer, object_pairs_hook=list)
+        if (not answer.lstrip().startswith("{") or len(pairs) != 1 or
+                pairs[0][0] != "body" or not isinstance(pairs[0][1], str)):
+            raise ValueError
+        code = textwrap.dedent(pairs[0][1].strip("\r\n")).strip()
+        if len(code) > 6000 or clean(code) != code:
+            raise ValueError
+        code = without_test_echo(code, example)
+        body = ast.parse(code).body
+        if len(body) == 1 and isinstance(body[0], (ast.FunctionDef, ast.AsyncFunctionDef)):
+            span.merge(span.restore_annotations(code))
+            body = body[0].body
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            body = body[1:]
+        if not body or any(isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                                          ast.Global, ast.Nonlocal)) for n in body):
+            raise ValueError
+        doc = fn.body[:1] if ast.get_docstring(fn) is not None else []
+        fn.body = doc + body
+        reply = ast.unparse(fn)
+        if ast.dump(ast.parse(reply).body[0]) != ast.dump(fn):
+            raise ValueError
+        if "\r\n" in span.body:
+            reply = reply.replace("\n", "\r\n")
+        candidate = span.merge(reply)
+        if clean(candidate) != candidate:
+            raise ValueError
+        if candidate in tried or ast.dump(fn) == ast.dump(ast.parse(span.body).body[0]):
+            raise RejectedFunction("Repeated function body", tokens)
+    except RejectedFunction:
+        raise
+    except (ValueError, TypeError, SyntaxError, RecursionError, OverflowError) as exc:
+        raise RejectedFunction("Invalid function body", tokens) from exc
+    return project.read(path), candidate, tokens, "local structured body"

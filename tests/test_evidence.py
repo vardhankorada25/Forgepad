@@ -225,3 +225,67 @@ class Evidence(unittest.TestCase):
     def test_rebuild_rejects_external_provider(self):
         with self.assertRaisesRegex(ValueError, "native local"):
             Client(self.root, base="https://example.org", rebuild_from_test=True)
+
+
+class BodyRepairs(unittest.TestCase):
+    setUp = Evidence.setUp
+
+    def run_body(self, answers, old=OLD):
+        (self.root / "calc.py").write_bytes(old.encode())
+        with Client(self.root, state=self.root.parent / "body", body_only=True) as client:
+            with patch.object(client._route, "generate", side_effect=answers) as call:
+                result = client.repair("calc.py", "Correct addition",
+                    lambda text: None if "return a + b" in text else ERROR,
+                    symbol="add", test_context=TEST, attempts=len(answers))
+                self.assertTrue(call.call_args.kwargs["body_only"])
+                self.assertEqual((self.root / "calc.py").read_bytes(), old.encode())
+                return result
+
+    def test_retains_interface_and_scope(self):
+        old = "x = 1\r\ndef add(a: int, b=2) -> int:\r\n    \"\"\"Sum\"\"\"\r\n    return a - b\r\ny = 2\r\n"
+        result = self.run_body([('{"body":"return a + b"}', 9)], old)
+        self.assertEqual(result.after, old.replace("a - b", "a + b"))
+
+    def test_bad_responses_do_not_escape(self):
+        from forgepad.focus import RejectedFunction
+        for raw in ['{}', '[]', 'not json', '{"body":1}', '{"body":"return a + b","extra":1}',
+                    '{"body":"pass","body":"return a + b"}', '{"body":"return ("}',
+                    '{"body":"def add(x): return a + b"}', '{"body":"return a - b"}',
+                    '{"body":"def add(a,b): return a + b\\nx = 4"}']:
+            with self.subTest(raw=raw), self.assertRaises(RejectedFunction):
+                self.run_body([(raw, 3)])
+
+    def test_truncated_response_retried(self):
+        self.run_body([ValueError("Output truncated. Request a smaller edit."),
+                       ('{"body":"return a + b"}', 5)])
+
+    def test_retry_budget_and_usage(self):
+        result = self.run_body([("bad", 2), ('{"body":"return a + b"}', 5)])
+        self.assertEqual(result.tokens, 7)
+
+    def test_local_only(self):
+        for kwargs in [dict(base="https://example.org"), dict(rebuild_from_test=True)]:
+            with self.assertRaises(ValueError):
+                Client(self.root, body_only=True, **kwargs)
+
+    def test_echoed_evidence(self):
+        import json
+        example = failing_method(TEST, SOURCE, ERROR)
+        for echo in [example, "self.assertEqual(add(3, 4), 7)"]:
+            ans = json.dumps({"body": NEW + "\n# tests\n" + echo})
+            self.assertEqual(self.run_body([(ans, 5)]).after, NEW)
+
+    def test_no_partial_or_modified_echo(self):
+        from forgepad.evidence import without_test_echo
+        example = failing_method(TEST, SOURCE, ERROR)
+        for extra in [example.replace("7", "8"), example + "\nx = 10", "assert True"]:
+            self.assertEqual(without_test_echo(NEW + extra, example), NEW + extra)
+
+    def test_standard_retry_discards_exact_test_only(self):
+        example = failing_method(TEST, SOURCE, ERROR)
+        with patch.object(self.client._route, "generate",
+                          side_effect=[(OLD, 3), (NEW + "\n" + example, 6)]):
+            result = self.client.repair("calc.py", "Correct addition",
+                lambda text: None if text == NEW else ERROR, symbol="add",
+                test_context=TEST, attempts=2)
+            self.assertEqual(result.after, NEW)

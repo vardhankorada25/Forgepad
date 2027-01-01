@@ -1,4 +1,12 @@
-# Forgepad Python SDK 0.10.26
+# Forgepad Python SDK 0.10.27
+
+## Local function body edits
+
+Use `Client(root, body_only=True)` with an approved Python WASI `test_context` to request a JSON object containing the corrected statements. This requires native local inference. It cannot be combined with `rebuild_from_test`. Without a matching failing method the standard repair path applies.
+
+The first body request uses the task and original function without the test. The next attempt can include the approved example. A trailing exact AST copy of the approved example or its complete statement list after a function can be discarded in this mode and in standard native test-context retries.
+
+Forgepad owns the signature and docstring. It checks JSON shape, parses statements and rejects malformed or unchanged output before guest execution. A full function inside the body field must match the existing interface. The generation limit is 512 output tokens per attempt. Truncation or invalid output consumes an attempt. Review changes before saving. Formatting inside the function may change and comments can be lost. This mode is optional and the default remains unchanged.
 
 ## Experimental feature - rebuilding from a failing test
 
