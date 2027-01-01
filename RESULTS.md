@@ -1,3 +1,26 @@
+# Forgepad 0.10.29 preview
+
+## Smaller prompts for local Python repair
+
+`#####---------------` **1/4 fresh repairs passed withheld checks (25%)** with local Qwen2.5-Coder 1.5B. The previous SDK passed 0/4 on these projects. The earlier 0/4 replay reached 1/4.
+
+| Project | Release pair | Snapshot files | Historical change | 0.10.28 | 0.10.29 |
+|---|---|---:|---|---|---|
+| HoloViews | 1.16.0 to 1.20.0 | 143 | Filter both cell and line magics | Repeated | Pass |
+| pymatgen | 2023.12.18 to 2025.1.24 | 251 | Reject unequal input lengths | Failed withheld | Repeated |
+| plotnine | 0.10.1 to 0.14.1 | 154 | Chain the original lookup error | Repeated | Repeated |
+| MNE | 1.3.1 to 1.9.0 | 300 | Migrate a NumPy membership call | Scope rejected | Scope rejected |
+
+The target of more than 50% remains open. Repeated means no new structural change. Scope rejected means the response failed a signature or single-function check.
+
+The new native prompt focuses on executable code. The SDK restores the original interface and docstring before validation. It was frozen before selecting the four projects. SHA-256 over sorted forgepad/*.py contents with LF endings was `dbff0eb4aba51f29db909339296a8761db2e2a455fd28ab2b3c37abe9933d556`. No project-specific repair rules were added.
+
+All four projects were new to the benchmark. Model training exposure is unknown. We manually chose short historical behavior changes including compatibility updates. Each older function failed both visible and withheld checks independently, and each newer function passed both. The model saw a task description and could receive approved visible test context. It had no access to the newer implementation or withheld checks. The visible test names the target, and automatic localization must rank it first. Snapshots contain filtered source files and a test loader. Only the target function runs in Python WASI with supplied dependencies. The harness checks that source files stay unchanged. Four focused cases do not measure full-project reliability or establish a general repair rate.
+
+The separate replay of vocabulary_check.py passed pandas including withheld cases. Bokeh returned an invalid scope, Matplotlib exhausted the budget and statsmodels returned unchanged logic. The prior default replay scored 0/4. Local generations can vary even at zero temperature.
+
+Use `python compact_check.py --controls-only` for release checks or `python compact_check.py` for controls plus local inference with up to three attempts. Use `--cache DIR` with distribution-version.whl files to avoid downloads. Compare with the same harness and the previous wheel first on the Python import path. A missed repair gives a nonzero exit status.
+
 # Forgepad 0.10.28 preview
 
 ## Skipping repeated local repairs

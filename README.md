@@ -1,17 +1,19 @@
 # Forgepad
-**0.10.28 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
+**0.10.29 preview** | [Python SDK](SDK.md) | [Script debugging](SCRIPTS.md) | [Python WASI](WASI.md) | [Security](SECURITY.md) | [Test results](RESULTS.md)
 
 Forgepad proposes patches, checks them in a disposable sandbox and waits for you to review the diff before saving. Use local Ollama or explicitly authorize a compatible third-party API.
 
 ## Progress toward v1.0
 
-`--------------------` **0/4 default repairs passed withheld checks on replay (0%)**. On the fresh four-project comparison, the experimental retry and previous SDK each passed 1/4 (25%) with local Qwen2.5-Coder 1.5B. [Comparison and limitations](RESULTS.md).
+`#####---------------` **1/4 fresh repairs passed withheld checks (25%)** with local Qwen2.5-Coder 1.5B. The previous SDK passed 0/4 on these projects. The earlier 0/4 replay reached 1/4. [Tests and limitations](RESULTS.md).
 
 `#############-------` **7 of 11 original month-one checklist groups complete (64%)**
 
 `################----` **9 of 11 local-only groups complete (82%)**
 
 The local checklist uses live Ollama capability checks and local generation limits in place of external provider and quota checks. It excludes pricing and billing. Expanded retrieval, session recovery and the previous Windows vault and Linux CI runs complete the local validation group. Each group has equal weight. Clean-machine installation with disconnected startup and final offline acceptance with a release freeze remain open.
+
+## Earlier previews
 
 **0.10.23 preview** changes macOS script worker shutdown and adds five extra rounds of the affected tests on macOS. A native crash still stops validation. [Four additional release pairs](RESULTS.md) exercise the local Python repair loop.
 

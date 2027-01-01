@@ -99,6 +99,49 @@ class Focus:
             return reply
         return candidate
 
+    def compact(self):
+        """Hide documentation and type syntax from a small local editor."""
+        fn = ast.parse(self.body).body[0]
+        if fn.body[0].lineno == fn.lineno:
+            return None
+        if ast.get_docstring(fn) is not None:
+            fn.body = fn.body[1:]
+        if not fn.body or getattr(fn, "type_params", ()):
+            return None
+        args = fn.args
+        for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg):
+            if arg:
+                arg.annotation = None
+        fn.returns = None
+        text = ast.unparse(fn)
+        if len(text) > 6000 or ast.dump(ast.parse(text).body[0]) != ast.dump(fn):
+            return None
+        return text
+
+    def restore_compact(self, reply):
+        """Accept only the original or annotation-elided interface."""
+        from copy import deepcopy
+        parsed = ast.parse(reply)
+        if len(parsed.body) != 1 or type(parsed.body[0]) is not type(self.node):
+            raise ValueError("Expected a single function")
+        fn = parsed.body[0]
+        try:
+            self.merge(reply)
+            if ast.get_docstring(fn, clean=False) == ast.get_docstring(self.node, clean=False):
+                return reply
+        except ValueError:
+            Focus(self.compact(), self.node.name).merge(reply)
+        body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+        if not body:
+            raise ValueError("Empty function body")
+        restored = deepcopy(self.node)
+        doc = restored.body[:1] if ast.get_docstring(restored) is not None else []
+        restored.body = doc + body
+        text = ast.unparse(restored)
+        if ast.dump(ast.parse(text).body[0]) != ast.dump(restored):
+            raise ValueError("Unstable function round trip")
+        return text.replace("\n", "\r\n") if "\r\n" in self.body else text
+
     def merge(self, reply):
         if len(reply)>6000:
             raise ValueError("Function replacement too large")

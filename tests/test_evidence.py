@@ -36,6 +36,24 @@ class Evidence(unittest.TestCase):
         return self.client.repair("calc.py", "Correct addition", check, symbol="add",
                                   test_context=TEST, **kwargs)
 
+    def test_compact_preserves_original_contract(self):
+        from forgepad.focus import Focus
+        import ast
+        span = Focus("def read(x: int = 2) -> int:\r\n    'prior docs'\r\n    return x\r\n", "read")
+        self.assertEqual(span.compact(), "def read(x=2):\n    return x")
+        reply = span.restore_compact("def read(x=2):\n    'changed'\n    return x+1")
+        self.assertIn("\r\n", reply)
+        self.assertEqual(ast.get_docstring(ast.parse(span.merge(reply)).body[0]), "prior docs")
+
+    def test_compact_rejects_scope_changes(self):
+        from forgepad.focus import Focus
+        span = Focus("def read(x: int = 2) -> int:\n    return x\n", "read")
+        for reply in ("def read(y=2): return y", "def read(x=3): return x",
+                      "def read(x: str=2): return x", "def read(x=2): return x\na=1",
+                      "@dec\ndef read(x=2): return x"):
+            with self.assertRaises(ValueError):
+                span.restore_compact(reply)
+
     def test_success_without_test_prompt(self):
         with patch.object(self.client._route, "generate", return_value=(NEW, 6)) as call:
             result = self.repair(lambda text: None if text == NEW else ERROR)
