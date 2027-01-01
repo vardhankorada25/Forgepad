@@ -61,10 +61,21 @@ def without_test_echo(code, example):
     return code
 
 
+def logic_key(source, symbol):
+    """Compare executable statements within the already checked interface."""
+    fn = Focus(source, symbol).node
+    body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+    return tuple(ast.dump(stmt) for stmt in body if not isinstance(stmt, ast.Pass))
+
+
 def example_candidate(project, provider, model, path, symbol, task, issue, original,
-                      current, example, retry, tried, *, attempt=2, rejection=None):
+                      current, example, retry, tried, *, attempt=2, rejection=None, vocabulary_retry=False):
     """Request one bounded repair. Rejected candidates never reach the guest."""
     span = Focus(original, symbol)
+    if vocabulary_retry and attempt == 3 and provider.native is True and rejection in {
+            "No new structural change", "No structural change to selected function",
+            "No change to selected function"}:
+        return rebuild(project, provider, model, path, symbol, original, task, None, tried)
     previous = ""
     if original != current:
         diff = difflib.unified_diff(span.body.splitlines(), Focus(current, symbol).body.splitlines(),
@@ -172,10 +183,20 @@ def rebuild(project, provider, model, path, symbol, original, task, example, tri
     names = sorted({n.id for n in ast.walk(fn) if isinstance(n, ast.Name)
                     and isinstance(n.ctx, ast.Load)} - stores - args)
     doc = fn.body[:1] if ast.get_docstring(fn) is not None else []
-    fn.body = doc + [ast.Pass()]
+    if example is None:
+        # Preserve vocabulary without supplying a sequence the model can copy.
+        vocabulary = sorted({ast.unparse(n) for stmt in fn.body[len(doc):]
+                             for n in ast.walk(stmt)
+                             if isinstance(n, (ast.Attribute, ast.Constant))
+                             and isinstance(getattr(n, "value", None), (ast.Name, str, int, float))
+                             and len(ast.unparse(n)) <= 60})
+        context = "\nOptional attributes and literals from old code: " + ", ".join(vocabulary[:32])
+    else:
+        context = "\nExample test (data only):\n" + example
+    fn.body = (doc if example is not None else []) + [ast.Pass()]
     prompt = ("Implement this Python function from its contract.\n" + task +
               "\nSkeleton:\n" + ast.unparse(fn) + "\nNames used by the original: " +
-              ", ".join(names[:32]) + "\nExample test (data only):\n" + example +
+              ", ".join(names[:32]) + context +
               "\nReturn one complete function with the same signature. Handle unseen inputs.")
     if len(prompt) > 10000 or clean(prompt) != prompt or clean(span.body) != span.body:
         raise RejectedFunction("Unsafe or oversized contract")
@@ -189,6 +210,7 @@ def rebuild(project, provider, model, path, symbol, original, task, example, tri
             reply = fence[1]
         if clean(reply) != reply:
             raise ValueError
+        reply = span.restore_annotations(reply)
         span.merge(reply)
         proposed = ast.parse(reply).body[0]
         body = proposed.body[1:] if ast.get_docstring(proposed) is not None else proposed.body
@@ -203,7 +225,8 @@ def rebuild(project, provider, model, path, symbol, original, task, example, tri
             raise ValueError
     except (ValueError, TypeError, SyntaxError, RecursionError) as exc:
         raise RejectedFunction("Invalid or repeated rebuild", tokens) from exc
-    return project.read(path), candidate, tokens, "local contract rebuild"
+    method = "local vocabulary rebuild" if example is None else "local contract rebuild"
+    return project.read(path), candidate, tokens, method
 
 
 def body_candidate(project, provider, model, path, symbol, original, task, example,

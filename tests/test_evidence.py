@@ -90,6 +90,29 @@ class Evidence(unittest.TestCase):
             self.assertEqual(call.call_args_list[3].kwargs["edit_lines"], [2])
             self.assertEqual((self.root / "calc.py").read_text(), OLD)
 
+    def test_vocabulary_restrictions(self):
+        for kw in (dict(body_only=True), dict(rebuild_from_test=True),
+                   dict(base="http://localhost:1234"), dict(approve_remote=lambda *a: True)):
+            with self.assertRaises(ValueError):
+                Client(self.root, vocabulary_retry=True, **kw)
+
+    def test_avoid_rechecking_failed_logic(self):
+        self.client = Client(self.root, state=self.root.parent / "state2", vocabulary_retry=True)
+        self.addCleanup(self.client.close)
+        wrong = OLD.replace(" - ", " * ")
+        repeat = "def add(a, b):\n    'new docs'\n    pass\n    return (a*b)\n"
+        with patch.object(self.client._route, "generate",
+                          side_effect=[(wrong, 2), (repeat, 3), (NEW, 5)]) as call:
+            seen = []
+            result = self.repair(lambda text: seen.append(text) or (None if text == NEW else ERROR),
+                                 attempts=3)
+            self.assertEqual(seen, [OLD, wrong, NEW])
+            self.assertEqual(result.tokens, 10)
+            self.assertEqual(self.client.repair_method, "local vocabulary rebuild")
+            last = call.call_args.args[1][-1]["content"]
+            self.assertNotIn("return a", last)
+            self.assertNotIn("self.assertEqual", last)
+
     def test_approved_third_attempt(self):
         with patch.object(self.client._route, "generate",
                           side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:

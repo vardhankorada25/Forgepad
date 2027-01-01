@@ -44,7 +44,12 @@ class Client:
 
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
-                 retry_larger_local=False, rebuild_from_test=False, body_only=False):
+                 retry_larger_local=False, rebuild_from_test=False, body_only=False,
+                 vocabulary_retry=False):
+        if type(vocabulary_retry) is not bool or (vocabulary_retry and (
+                base is not None or approve_remote is not None or body_only or rebuild_from_test)):
+            raise ValueError("Vocabulary retry requires native inference without other rebuild modes")
+        self._vocabulary_retry = vocabulary_retry
         if type(body_only) is not bool or (body_only and (
                 base is not None or approve_remote is not None or rebuild_from_test)):
             raise ValueError("Body edits require native local inference without rebuilding")
@@ -379,12 +384,18 @@ class Client:
                 elif example and (retry or tried):
                     before, candidate, tokens, self.repair_method = example_candidate(
                         self._project, self._route, repair_model, path, symbol, task, issue,
-                        original, current, example, retry, tried, attempt=step + 1, rejection=rejection)
+                        original, current, example, retry, tried, attempt=step + 1,
+                        rejection=rejection, vocabulary_retry=self._vocabulary_retry)
                 else:
                     before,candidate,tokens,self.repair_method = repair_candidate(
                         self._project, self._route, repair_model, path, task, issue, original, current,
                         symbol, tried=tried, retry=retry and repair_model == self.model,
                         allow_float_return=allow_float_return)
+                if symbol and path.endswith(".py") and self._route.native:
+                    from .evidence import logic_key
+                    key = logic_key(candidate, symbol)
+                    if any(logic_key(prior, symbol) == key for prior in (original, *tried)):
+                        raise RejectedFunction("No new structural change", tokens)
                 if repair_model != self.model:
                     self.repair_method += " (" + repair_model + ")"
             except RejectedFunction as exc:

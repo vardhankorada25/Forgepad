@@ -1,4 +1,10 @@
-# Forgepad Python SDK 0.10.27
+# Forgepad Python SDK 0.10.28
+
+## Repeated local Python repairs
+
+When a named Python repair uses native inference, Forgepad compares its executable statements with the original and every previously tested candidate. Formatting, comments, docstring changes and standalone top-level pass statements cannot justify another sandbox run. Equivalent logic written in a different form can still get through.
+
+Opt in using `Client(root, vocabulary_retry=True)`. With approved failing test context and at least three attempts, a structurally unchanged second answer now triggers a different third request. It supplies the task, function signature, referenced names and a bounded list of attributes and literals. It omits the original implementation, rejected answers and test. The SDK restores the original docstring, checks the interface and validates changes in the sandbox. Review for lost comments and unintended changes before saving. This retry uses the existing attempt budget. The optional body-only strategy has separate prompts.
 
 ## Local function body edits
 

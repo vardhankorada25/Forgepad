@@ -1,3 +1,24 @@
+# Forgepad 0.10.28 preview
+
+## Skipping repeated local repairs
+
+`#####---------------` **1/4 experimental repairs passed withheld checks (25%)** on four fresh projects with local Qwen2.5-Coder 1.5B. The previous SDK passed 1/4. The final default replay passed 0/4.
+
+| Project | Releases | Snapshot files | Behavior | 0.10.27 | 0.10.28 experiment | Default replay |
+|---|---|---:|---|---|---|---|
+| Bokeh | 3.1.0 to 3.7.0 | 300 | Use an aware UTC epoch | Pass | Pass | Signature or scope rejected |
+| Matplotlib | 3.7.1 to 3.10.0 | 149 | Recognize parenthesized sketch settings | Repeated | Budget exhausted | Repeated |
+| pandas | 2.0.0 to 2.2.3 | 288 | Migrate the annual frequency prefix | Withheld failure | Withheld failure | Withheld failure |
+| statsmodels | 0.13.5 to 0.14.4 | 300 | Nonpositive degrees of freedom in AICc | Repeated | Rebuild rejected | Repeated |
+
+All three runs ranked all targets first. The experimental third attempt omitted the failed implementation after a repeated answer. It did not improve the score, so it is opt-in. The default now filters structurally repeated logic before validation. This prevents redundant sandbox runs but cannot force the model to produce a useful change. The final replay reused the same cases. Bokeh varied across runs, so the difference cannot be attributed to the filter alone. The previous 2/4 used different projects. The goal of exceeding 50% remains open.
+
+The experimental SDK was frozen before selecting the four cases. SHA-256 over sorted forgepad/*.py contents with LF endings was `e68fad1575ec34c5a068be12dcb758792ad33e0accc206f4e19b4a40c6cd74f1`. The final SDK fingerprint after making the experiment optional is `cd63f134604fbb6c64c7329a338515c6109f85023a0fa13b4d35dfd5757f4b7f`. No project-specific repair rules were added. We manually selected short historical behavior changes, including migrations. All projects were new to this repair benchmark. Model training exposure is unknown. This is too small a sample to estimate general accuracy.
+
+Each visible and withheld test failed independently on the older function and passed on the newer function. The same compatibility setup was used for both, including the timezone-aware epoch for Bokeh. The visible test names the target and the task describes the change. Inference cannot access the newer implementation or withheld checks. Snapshots contain filtered source files and a loader. Only the selected function runs in Python WASI with supplied dependencies. The runner checks for source changes. These checks do not run full upstream test suites.
+
+Run `python vocabulary_check.py --controls-only` to verify the pinned releases and `python vocabulary_check.py` for up to three local attempts per project. Add `--vocabulary` to test the experimental third request. Supply `--cache DIR` for predownloaded wheels named distribution-version.whl. For comparison, use this same harness with the 0.10.27 package first on the Python import path. A missed repair gives a nonzero exit status.
+
 # Forgepad 0.10.27 preview
 
 ## Recovering exact copies of approved tests
