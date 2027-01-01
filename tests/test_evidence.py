@@ -188,3 +188,40 @@ class Evidence(unittest.TestCase):
             self.assertEqual(set(schema["properties"]["action"]["enum"]), {"before", "after", "replace"})
             route.generate("local", [])
             self.assertNotIn("format", request.call_args.args[1])
+
+    def test_rebuild_from_contract(self):
+        with Client(self.root, state=self.root.parent / "alt", rebuild_from_test=True) as client:
+            with patch.object(client._route, "generate", side_effect=[(OLD, 3), (NEW, 5)]) as call:
+                result = client.repair("calc.py", "Correct addition", lambda text: None if text == NEW else ERROR,
+                                       symbol="add", test_context=TEST, attempts=2)
+            self.assertEqual(result.after, NEW)
+            self.assertEqual(result.tokens, 8)
+            self.assertEqual(client.repair_method, "local contract rebuild")
+            prompt = call.call_args.args[1][-1]["content"]
+            self.assertNotIn("a - b", prompt)
+            self.assertIn("def add(a, b)", prompt)
+            self.assertIn("self.assertEqual", prompt)
+            self.assertNotIn("unrelated", prompt)
+            self.assertEqual((self.root / "calc.py").read_text(), OLD)
+
+    def test_rebuild_scope_and_repetition(self):
+        from forgepad.evidence import rebuild
+        from forgepad.focus import RejectedFunction
+        for answer in [OLD, NEW + "extra = 42", NEW.replace("add(", "sub("),
+                       NEW.replace("return a + b", "pass"), "def add("]:
+            with self.subTest(answer=answer), patch.object(self.client._route, "generate",
+                    return_value=(answer, 2)), self.assertRaises(RejectedFunction):
+                rebuild(self.client._project, self.client._route, "test", "calc.py",
+                        "add", OLD, "fix", "example", [])
+
+    def test_rebuild_preserves_docstring(self):
+        from forgepad.evidence import rebuild
+        source = OLD.replace("    return", '    """Contract."""\n    return')
+        with patch.object(self.client._route, "generate", return_value=(NEW, 3)):
+            result = rebuild(self.client._project, self.client._route, "test", "calc.py",
+                             "add", source, "fix", "example", [])
+        self.assertEqual(result[1], source.replace(" - ", " + "))
+
+    def test_rebuild_rejects_external_provider(self):
+        with self.assertRaisesRegex(ValueError, "native local"):
+            Client(self.root, base="https://example.org", rebuild_from_test=True)

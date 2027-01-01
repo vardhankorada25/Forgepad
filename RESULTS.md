@@ -1,3 +1,25 @@
+# Forgepad 0.10.26 preview
+
+## Rebuilding a function from a failing test
+
+Local Qwen2.5-Coder 1.5B passed **0/5 with rebuilding enabled and 0/5 with standard retries**. This did not clear 50%. The earlier 2/4 used different projects. Five hand-selected cases cannot predict accuracy across projects. Both runs used the same frozen SDK and three-attempt limit. Rebuilding changes only the second attempt when there is an approved failing example. It supplies the task, skeleton, documentation and referenced names while withholding the faulty body and previous attempts.
+
+The experimental run went first. All five targets ranked first. Three repairs ended in signature or function scope rejection. The Datasets rebuild passed the visible example and failed the withheld check. Pydantic timed out on the initial model request before rebuilding could start. We counted that case as a miss and resumed with the remaining two projects. The published harness counts timeouts and continues. No repairs were tuned or rerun to improve the score.
+
+| Project | Releases | Snapshot files | Behavior | Standard | Rebuild enabled |
+|---|---|---:|---|---|---|
+| OpenAI Python | 1.40.0 to 1.90.0 | 300 | Non-class inputs | Rejected | Rejected |
+| Textual | 0.60.0 to 1.0.0 | 197 | Partial arguments | Rejected | Rejected |
+| Pydantic | 2.5.0 to 2.11.0 | 90 | Snake case boundaries | Truncated | Timeout |
+| Datasets | 2.14.0 to 3.6.0 | 101 | Local filesystem subclasses | No structural change | Failed withheld |
+| Hugging Face Hub | 0.23.0 to 0.34.0 | 70 | Scalar dictionary keys | Rejected | Rejected |
+
+We froze the SDK before selecting projects. SHA-256 of sorted forgepad/*.py contents concatenated with LF endings was `f8ab61a141d49cabedea0dd18fda97fc114b231f303831f14b7e8101a6a3d310`. No project-specific repair logic was added. We manually chose short reproducible behavior changes from five packages new to the published comparisons. During setup the source filter excluded two other candidate modules in Pydantic and Hugging Face Hub. Training exposure is unknown.
+
+Each filtered snapshot includes a test loader and at most 299 package modules. Forgepad used a task description, automatic localization with target approval and one visible test. The visible test identifies the function. The newer implementation and withheld assertions were unavailable to the repair loop. Python WASI ran isolated functions with supplied dependencies. For every pair the old release failed both checks and the newer one passed both. A repair must stay within the selected function, leave the tree untouched and pass both checks. These are focused regression tests, not full package suites. Passing them does not establish compatibility with all upstream inputs.
+
+Run `python contract_check.py --controls-only` with the Python WASI runtime. For local inference use `python contract_check.py` and repeat with `--baseline` to disable rebuilding. Both use up to three attempts. The script exits nonzero for any missed case. The first run needs the ten pinned public wheels or a populated `--cache` directory. No third-party inference is needed.
+
 # Forgepad 0.10.25 preview
 
 ## Structured line edits

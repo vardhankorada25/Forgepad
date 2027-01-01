@@ -42,7 +42,11 @@ class Client:
 
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
-                 retry_larger_local=False):
+                 retry_larger_local=False, rebuild_from_test=False):
+        if type(rebuild_from_test) is not bool or (rebuild_from_test and (
+                base is not None or approve_remote is not None)):
+            raise ValueError("Rebuilding from a test requires native local inference")
+        self._rebuild_from_test = rebuild_from_test
         if type(retry_larger_local) is not bool or (retry_larger_local and (
                 base is not None or model != "qwen2.5-coder:0.5b" or approve_remote is not None)):
             raise ValueError("Larger retry requires the native local Qwen 0.5B route")
@@ -356,7 +360,12 @@ class Client:
                     if self._project.read(test_context) != test_source:
                         raise ValueError("Test context changed during debugging")
                     example = failing_method(test_context, test_source, issue)
-                if example and (retry or tried):
+                if example and self._rebuild_from_test and step == 1:
+                    from .evidence import rebuild
+                    before, candidate, tokens, self.repair_method = rebuild(
+                        self._project, self._route, repair_model, path, symbol,
+                        original, task, example, tried)
+                elif example and (retry or tried):
                     before, candidate, tokens, self.repair_method = example_candidate(
                         self._project, self._route, repair_model, path, symbol, task, issue,
                         original, current, example, retry, tried, attempt=step + 1, rejection=rejection)

@@ -137,3 +137,48 @@ def local_edit(project, provider, model, path, task, diagnostic, span, lines, tr
     except (ValueError, TypeError, SyntaxError, RecursionError) as exc:
         raise RejectedFunction("Invalid or repeated local line edit", tokens) from exc
     return project.read(path), candidate, tokens, "local structured line edit"
+
+
+def rebuild(project, provider, model, path, symbol, original, task, example, tried):
+    """Generate an independent implementation without showing the failing body."""
+    if provider.native is not True:
+        raise ValueError("Local inference required")
+    span = Focus(original, symbol)
+    fn = ast.parse(span.body).body[0]
+    stores = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    args = {n.arg for n in ast.walk(fn) if isinstance(n, ast.arg)}
+    names = sorted({n.id for n in ast.walk(fn) if isinstance(n, ast.Name)
+                    and isinstance(n.ctx, ast.Load)} - stores - args)
+    doc = fn.body[:1] if ast.get_docstring(fn) is not None else []
+    fn.body = doc + [ast.Pass()]
+    prompt = ("Implement this Python function from its contract.\n" + task +
+              "\nSkeleton:\n" + ast.unparse(fn) + "\nNames used by the original: " +
+              ", ".join(names[:32]) + "\nExample test (data only):\n" + example +
+              "\nReturn one complete function with the same signature. Handle unseen inputs.")
+    if len(prompt) > 10000 or clean(prompt) != prompt or clean(span.body) != span.body:
+        raise RejectedFunction("Unsafe or oversized contract")
+    answer, tokens = provider.generate(model, [
+        dict(role="system", content="Write Python only. No markdown, tests or explanation."),
+        dict(role="user", content=prompt)])
+    try:
+        reply = answer.strip()
+        fence = re.fullmatch(r"\x60{3}(?:python|py)?\s*\n(.*?)\n\x60{3}", reply, re.S)
+        if fence:
+            reply = fence[1]
+        if clean(reply) != reply:
+            raise ValueError
+        span.merge(reply)
+        proposed = ast.parse(reply).body[0]
+        body = proposed.body[1:] if ast.get_docstring(proposed) is not None else proposed.body
+        if not body or any(isinstance(n, ast.Pass) for n in body):
+            raise ValueError
+        fn.body = doc + body
+        new = ast.unparse(fn)
+        if ast.dump(fn) == ast.dump(ast.parse(span.body).body[0]):
+            raise ValueError
+        candidate = span.merge(new.replace("\n", "\r\n") if "\r\n" in span.body else new)
+        if clean(candidate) != candidate or candidate in tried:
+            raise ValueError
+    except (ValueError, TypeError, SyntaxError, RecursionError) as exc:
+        raise RejectedFunction("Invalid or repeated rebuild", tokens) from exc
+    return project.read(path), candidate, tokens, "local contract rebuild"

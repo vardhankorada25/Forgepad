@@ -1,4 +1,11 @@
-# Forgepad Python SDK 0.10.23
+# Forgepad Python SDK 0.10.26
+
+## Experimental feature - rebuilding from a failing test
+
+Opt in with `Client(root, rebuild_from_test=True)` and supply an approved Python WASI `test_context`. If Forgepad can identify one failing test, the second local attempt uses a function skeleton, original documentation, up to 32 referenced names, the task and that test. It omits the faulty implementation and previous answers. The same generation and sandbox limits apply. Without matching evidence the standard path remains active.
+
+The option is disabled by default. Review the diff before saving. Rebuilding can change behavior beyond the failing example and AST formatting can remove comments within the function. The signature and original docstring are checked or restored.
+
 
 ## Local Python retries
 

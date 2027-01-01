@@ -116,7 +116,7 @@ def controls(case, files, broken):
         print(case[0], len(files), "modules", "hidden" if hidden else "visible", counts[0], flush=True)
 
 
-def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2):
+def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2, rebuild=False):
     name, target, symbol, task = case[0], case[4], case[5], case[7]
     base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
     root = base / "fixture"
@@ -129,6 +129,7 @@ def evaluate(case, files, broken, model, *, evidence=False, larger=False, automa
             path.write_bytes(source.encode())
         checks = []
         with Client(root, model=model, state=base / "state",
+                    **({"rebuild_from_test": True} if rebuild else {}),
                     **({"retry_larger_local": True} if larger else {})) as client:
             try:
                 if automatic:
