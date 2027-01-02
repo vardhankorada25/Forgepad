@@ -1,3 +1,29 @@
+# Forgepad 0.10.32 preview
+
+## Function completion on seven projects
+
+`###########---------` **4/7 fresh function repairs passed withheld checks (57%)** with local Qwen2.5-Coder 1.5B. The previous SDK passed 4/7 on the same tasks.
+
+| Project | Release pair | Files | Behavior | 0.10.31 default | 0.10.32 opt-in |
+|---|---|---:|---|---|---|
+| Reflex | 0.5.0 to 0.7.0 | 297 | Preserve HTTPS package URLs | Rejected | Rejected |
+| GluonTS | 0.12.0 to 0.16.0 | 300 | Count forecast ties and return a float | Rejected | Budget exhausted |
+| Transformers | 4.35.0 to 4.44.0 | 300 | Avoid copying RGB images | Passed | Passed |
+| PyCaret | 3.0.0 to 3.3.2 | 96 | Name estimators wrapped around strings | Rejected | Rejected |
+| Diffusers | 0.22.0 to 0.32.0 | 291 | Skip unit-weight layer scaling | Passed | Passed |
+| awswrangler | 3.4.0 to 3.11.0 | 119 | Map binary columns to VARBYTE | Passed | Passed |
+| PyVista | 0.40.0 to 0.45.0 | 124 | Use the shared airplane dataset loader | Passed | Passed |
+
+Both versions ranked all seven targets first and passed the same four tasks. The opt-in mode solved PyVista on its first attempt and the other three through the test-assisted retry. The default path solved all four without the retry. Both repeated existing logic on Reflex and PyCaret. On GluonTS the previous version returned an invalid function and the experimental path exhausted its budget. The score exceeds 50% on this sample but shows no improvement over the default. The new mode remains opt-in.
+
+We froze the SDK before selecting these projects. SHA-256 over sorted forgepad/*.py contents with LF endings was 3d61130ca34c75a6bb9171a6b36ce737d2f6d201d2b327bbc3ef997e372bf47f. This experiment prefills the function header, allows the usual test-assisted retry and can use a final expression completion. Each SDK had at most three attempts per task with the same local model. The earlier SDK files were checked against the 0.10.31 wheel.
+
+We selected seven short historical behavior changes from projects new to our recorded benchmarks. These include API changes and optimizations. Exposure during model training is unknown. The tasks describe expected behavior. The visible fixture names the function, helping localization. There are no per-project repair rules in this experiment.
+
+Each snapshot includes the complete target file, a loader and up to 298 other source files. Python WASI runs only the target function with minimal substitutes for optional dependencies, including image classes, model layers and a dataset loader. Each old release failed the visible and withheld tests separately. Each newer release passed both. Only visible tests enter the repair loop. Passing these small, manually selected cases cannot establish a general project-level success rate.
+
+Run `python completion_check.py --controls-only` with Python WASI configured. Omit that flag for inference. Add `--baseline` for the current default path or `--cache DIR` for pinned wheels. GitHub CI checks the release controls. The inference scores come from local Ollama.
+
 # Forgepad 0.10.31 preview
 
 ## Completing the final return expression

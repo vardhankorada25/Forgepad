@@ -36,6 +36,34 @@ class Evidence(unittest.TestCase):
         return self.client.repair("calc.py", "Correct addition", check, symbol="add",
                                   test_context=TEST, **kwargs)
 
+    def test_completion_retry(self):
+        with Client(self.root, state=self.root.parent / "other", completion_retry=True) as c:
+            with patch.object(c._route, "generate", side_effect=[
+                    ("return a - b", 2), (OLD, 3), ("a + b", 5)]) as generate:
+                result = c.repair("calc.py", "Correct addition", lambda t: None if t == NEW else ERROR,
+                                  symbol="add", test_context=TEST, attempts=3)
+                self.assertEqual(result.tokens, 10)
+                self.assertEqual(c.repair_method, "local return completion")
+                self.assertTrue(generate.call_args_list[0].args[1][-1]["content"].endswith(
+                    "def add(a, b):\n    "))
+
+    def test_completion_scope(self):
+        from forgepad.evidence import complete_function
+        from forgepad.focus import RejectedFunction
+        def propose(reply):
+            with patch.object(self.client._route, "generate", return_value=(reply, 4)):
+                return complete_function(self.client._project, self.client._route, "model",
+                                         "calc.py", "add", OLD, "Correct addition")
+        self.assertEqual(propose("return a + b\n" + chr(96)*3)[1], NEW)
+        for text in ("return a + b\nx=1", "def add(a,b): return 1", "break", ""):
+            with self.assertRaises(RejectedFunction):
+                propose(text)
+
+    def test_completion_incompatible(self):
+        for options in (dict(base="https://example.org"), dict(expression_first=True), dict(body_only=True)):
+            with self.assertRaises(ValueError):
+                Client(self.root, completion_retry=True, **options)
+
     def test_compact_preserves_original_contract(self):
         from forgepad.focus import Focus
         import ast

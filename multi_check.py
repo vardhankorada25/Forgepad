@@ -116,7 +116,7 @@ def controls(case, files, broken):
         print(case[0], len(files), "modules", "hidden" if hidden else "visible", counts[0], flush=True)
 
 
-def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2, rebuild=False, body_only=False, vocabulary=False, demonstration=False, expression=False):
+def evaluate(case, files, broken, model, *, evidence=False, larger=False, automatic=False, attempts=2, rebuild=False, body_only=False, vocabulary=False, demonstration=False, expression=False, completion=False):
     name, target, symbol, task = case[0], case[4], case[5], case[7]
     base = Path(tempfile.gettempdir()) / uuid.uuid4().hex
     root = base / "fixture"
@@ -131,6 +131,7 @@ def evaluate(case, files, broken, model, *, evidence=False, larger=False, automa
         with Client(root, model=model, state=base / "state",
                     **({"vocabulary_retry": True} if vocabulary else {}),
                     **({"demonstration_retry": True} if demonstration else {}),
+                    **({"completion_retry": True} if completion else {}),
                     **({"expression_first": True} if expression else {}),
                     **({"body_only": True} if body_only else {}),
                     **({"rebuild_from_test": True} if rebuild else {}),

@@ -1,10 +1,20 @@
-# Forgepad Python SDK 0.10.31
+# Forgepad Python SDK 0.10.32
 
 ## Compact Python repairs
 
 For eligible multiline Python functions, the native local editor sends a short function-only request. It hides the function docstring, parameter and return annotations, and comments from the model. This can reduce copying of obsolete documentation. It also removes potentially useful hints. Reference-based edits, one-line functions and functions with type parameters retain their original context.
 
 Forgepad accepts only a single function with the original or fully annotation-elided interface in this path. It restores original annotations and docstring, checks the syntax tree and applies the usual sandbox and approval rules. Formatting inside a replacement may change and comments may be lost. Review the diff for stale documentation or unintended changes.
+
+## Function completion with retries
+
+Use `Client(root, completion_retry=True)` on the native local route with a selected failing test and up to three attempts. This option cannot be combined with other rebuild modes. It changes how the available requests are spent.
+
+1. For an eligible function, the model receives the compact source and requirement. Forgepad starts the answer with the function header. The response must complete that function without adding another top-level statement.
+2. If needed, the normal evidence retry includes the approved failing test.
+3. For an eligible final return, the last attempt asks for one expression. Other functions use the usual retry.
+
+An ineligible completion falls back to the standard prompt. The option never raises request or sandbox limits. The reviewer should still check side effects, formatting and comments before approving a save.
 
 ## Return expression completion
 

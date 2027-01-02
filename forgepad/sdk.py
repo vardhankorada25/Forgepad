@@ -45,7 +45,13 @@ class Client:
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
                  retry_larger_local=False, rebuild_from_test=False, body_only=False,
-                 vocabulary_retry=False, demonstration_retry=False, expression_first=False):
+                 vocabulary_retry=False, demonstration_retry=False, expression_first=False,
+                 completion_retry=False):
+        if type(completion_retry) is not bool or (completion_retry and (
+                base is not None or approve_remote is not None or body_only or expression_first or
+                rebuild_from_test or vocabulary_retry or demonstration_retry)):
+            raise ValueError("Completion requires native inference without other rebuild modes")
+        self._completion_retry = completion_retry
         if type(expression_first) is not bool or (expression_first and (
                 base is not None or approve_remote is not None or body_only or
                 rebuild_from_test or vocabulary_retry or demonstration_retry)):
@@ -382,7 +388,12 @@ class Client:
                         raise ValueError("Test context changed during debugging")
                     example = failing_method(test_context, test_source, issue)
                 expression = None
-                if example and self._expression_first and step == 0:
+                if example and self._completion_retry and step == 0:
+                    from .evidence import complete_function
+                    expression = complete_function(self._project, self._route, repair_model, path,
+                                                   symbol, original, task)
+                elif example and ((self._expression_first and step == 0) or
+                                  (self._completion_retry and step == 2)):
                     from .evidence import complete_return
                     expression = complete_return(self._project, self._route, repair_model, path,
                                                  symbol, original, task)
