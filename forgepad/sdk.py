@@ -45,7 +45,12 @@ class Client:
     def __init__(self, root, *, model=DEFAULT, state=None, base=None,
                  approve_remote=None, max_requests=1, max_local_requests=None,
                  retry_larger_local=False, rebuild_from_test=False, body_only=False,
-                 vocabulary_retry=False, demonstration_retry=False):
+                 vocabulary_retry=False, demonstration_retry=False, expression_first=False):
+        if type(expression_first) is not bool or (expression_first and (
+                base is not None or approve_remote is not None or body_only or
+                rebuild_from_test or vocabulary_retry or demonstration_retry)):
+            raise ValueError("Expression completion requires native inference without other rebuild modes")
+        self._expression_first = expression_first
         if type(demonstration_retry) is not bool or (demonstration_retry and (
                 base is not None or approve_remote is not None or body_only or
                 rebuild_from_test or vocabulary_retry)):
@@ -376,7 +381,14 @@ class Client:
                     if self._project.read(test_context) != test_source:
                         raise ValueError("Test context changed during debugging")
                     example = failing_method(test_context, test_source, issue)
-                if example and self._body_only:
+                expression = None
+                if example and self._expression_first and step == 0:
+                    from .evidence import complete_return
+                    expression = complete_return(self._project, self._route, repair_model, path,
+                                                 symbol, original, task)
+                if expression is not None:
+                    before, candidate, tokens, self.repair_method = expression
+                elif example and self._body_only:
                     from .evidence import body_candidate
                     before, candidate, tokens, self.repair_method = body_candidate(
                         self._project, self._route, repair_model, path, symbol, original,

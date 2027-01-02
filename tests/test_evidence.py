@@ -138,6 +138,33 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Client(self.root, **kwargs)
 
+    def test_return_completion(self):
+        self.client = Client(self.root, state=self.root.parent / "expr", expression_first=True)
+        self.addCleanup(self.client.close)
+        with patch.object(self.client._route, "generate", return_value=("a+b\n" + chr(96)*3, 8)) as g:
+            proposal = self.repair(lambda s: None if s == NEW else ERROR)
+            self.assertEqual((proposal.after, proposal.tokens), (NEW, 8))
+            self.assertEqual(g.call_args.args[1][-1]["content"].splitlines()[-1], "    return ")
+            self.assertEqual(self.client.repair_method, "local return completion")
+            self.assertEqual((self.root / "calc.py").read_text(), OLD)
+
+    def test_expression_scope(self):
+        from forgepad.evidence import complete_return
+        from forgepad.focus import RejectedFunction
+        from unittest.mock import Mock
+        route = Mock(native=True)
+        original = "def f(x):\r\n    return (\r\n        '\u00e9')  # keep\r\nz = 9\r\n"
+        def request(reply):
+            route.generate.return_value = reply, 7
+            return complete_return(Mock(), route, "model", "m.py", "f", original, "change")
+        self.assertEqual(request("x")[1], "def f(x):\r\n    return x  # keep\r\nz = 9\r\n")
+        for text in ("x; pass", "x\nz=1", "(yield x)", "(x:=3)", "await x", ""):
+            with self.assertRaises(RejectedFunction):
+                request(text)
+        for options in (dict(base="https://example.invalid"), dict(body_only=True)):
+            with self.assertRaises(ValueError):
+                Client(self.root, expression_first=True, **options)
+
     def test_default_no_demonstrations(self):
         with patch.object(self.client._route, "generate",
                           side_effect=[(OLD, 2), (OLD, 3), (NEW, 5)]) as call:

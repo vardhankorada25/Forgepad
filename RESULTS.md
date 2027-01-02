@@ -1,3 +1,25 @@
+# Forgepad 0.10.31 preview
+
+## Completing the final return expression
+
+`#############-------` **2/3 targeted return-expression repairs passed withheld checks (67%)** with local Qwen2.5-Coder 1.5B. The previous SDK passed 2/3 on the same tasks.
+
+| Project | Release pair | Snapshot files | Behavior checked | 0.10.30 | 0.10.31 experimental |
+|---|---|---:|---|---|---|
+| Manim | 0.17.0 to 0.19.0 | 152 | Stop consuming after a type mismatch | Passed | Passed |
+| Wagtail | 5.2 to 6.3 | 300 | Serve SVG with the correct content type | Passed | Passed |
+| Polars | 1.35.0 to 1.39.0 | 184 | Reject an incomplete final group | Budget exhausted | Budget exhausted |
+
+Both versions ranked all three targets first and solved the same two tasks. The experimental version solved both with the first return completion. This exceeds 50% on this narrow sample but shows no gain over the baseline. The previous five-case experiment covered different behaviors and is not directly comparable. The default remains unchanged.
+
+We froze the SDK before selecting the projects. SHA-256 over sorted forgepad/*.py contents with LF endings was ff3a4e45ce3293d7fc74d3cfd510155988c7d2ae9e90342f35c8693cffd63873. The opt-in first attempt asks for just the final expression. No project-specific repair rules or extra attempts were added. Each SDK had up to three attempts on each case with the same local model.
+
+We manually selected short historical changes to terminal returns from packages new to this benchmark. Training exposure is unknown. These tasks provide explicit requirements. The visible fixture names the function, which helps automatic localization. We retained the full target file and up to 299 other files including a loader. Only the selected function ran in Python WASI with fixture dependencies, including simulated HTTP responses and icons for Wagtail. This does not measure full application integration or general repair accuracy.
+
+Both visible and withheld tests failed on each old release and passed on its newer release. We corrected the Wagtail fixture's shared icon state during control validation before model scoring. Only visible tests enter the repair loop.
+
+Run `python expression_check.py --controls-only` with the Python WASI runtime configured. Omit the flag for local inference. Use `--baseline` to disable expression completion on the current SDK. For the historical comparison we loaded SDK files verified against the previous wheel. Use `--cache DIR` for pinned release wheels.
+
 # Forgepad 0.10.30 preview
 
 ## Fixed demonstrations on the third local attempt

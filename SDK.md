@@ -1,10 +1,16 @@
-# Forgepad Python SDK 0.10.30
+# Forgepad Python SDK 0.10.31
 
 ## Compact Python repairs
 
 For eligible multiline Python functions, the native local editor sends a short function-only request. It hides the function docstring, parameter and return annotations, and comments from the model. This can reduce copying of obsolete documentation. It also removes potentially useful hints. Reference-based edits, one-line functions and functions with type parameters retain their original context.
 
 Forgepad accepts only a single function with the original or fully annotation-elided interface in this path. It restores original annotations and docstring, checks the syntax tree and applies the usual sandbox and approval rules. Formatting inside a replacement may change and comments may be lost. Review the diff for stale documentation or unintended changes.
+
+## Return expression completion
+
+Set `expression_first=True` on a native local Client with failing-test evidence enabled. Use this mode alone, without another rebuild strategy. On the first attempt for an eligible multiline Python function ending in a value return, Forgepad supplies the function up to the final return and asks for one expression. The model gets the old expression and requirement. This uses one of the existing attempts.
+
+Forgepad checks that only the final return value changes in the syntax tree. Calls inside expressions can still have side effects. Run the sandbox checks and review the patch before applying it. Other attempts follow the regular repair path.
 
 ## Demonstration retry
 
